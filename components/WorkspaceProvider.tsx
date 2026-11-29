@@ -198,7 +198,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           const results = data.results as Array<{
             index: number;
             type?: "jd" | "resume" | "interview" | "unknown";
-            parts?: Array<{ type: "jd" | "resume" | "interview" | "unknown"; text: string }>;
+            parts?: Array<{ type: "jd" | "resume" | "interview" | "unknown"; text?: string }>;
           }>;
           if (results?.length) {
             const llmLabels = results
@@ -211,9 +211,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             ]);
             for (const r of results) {
               if (r.parts?.length) {
+                const full = unknownPieces[r.index] ?? "";
+                let anchor = 0;
                 for (const part of r.parts) {
-                  if (part.type && part.text) {
-                    regexResults.push({ type: part.type, text: part.text });
+                  if (part.text) {
+                    // 带 text 的段（通常是第一段）：直接用，并据此定位边界
+                    if (part.type) regexResults.push({ type: part.type, text: part.text });
+                    const idx = full.indexOf(part.text, anchor);
+                    anchor = idx >= 0 ? idx + part.text.length : anchor;
+                  } else if (part.type) {
+                    // 不带 text 的段：取上一段边界之后的剩余部分
+                    const remainder = full.slice(anchor);
+                    if (remainder) regexResults.push({ type: part.type, text: remainder });
+                    anchor = full.length;
                   }
                 }
               } else if (r.type) {

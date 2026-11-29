@@ -11,7 +11,7 @@ type MaterialType = "jd" | "resume" | "interview" | "unknown";
 interface ClassifyResult {
   index: number;
   type?: MaterialType;
-  parts?: Array<{ type: MaterialType; text: string }>;
+  parts?: Array<{ type: MaterialType; text?: string }>;
 }
 
 const CLASSIFY_PROMPT = `你是一个文本分类与拆分器。输入是若干段文本，每段带一个 index（从 0 开始）。对每段做分类，必要时拆分。
@@ -24,12 +24,12 @@ const CLASSIFY_PROMPT = `你是一个文本分类与拆分器。输入是若干�
 
 关键规则：
 1. 单类文本：只返回 {"index": 0, "type": "jd"}，只给类型，不要重复输出原文
-2. 混合文本（同一段里同时包含 JD 和简历）：返回 {"index": 0, "parts": [{"type": "jd", "text": "..."}, {"type": "resume", "text": "..."}]}，此时 parts 里的 text 才需要原封不动保留原文
+2. 混合文本（同一段里同时包含 JD 和简历）：返回 {"index": 0, "parts": [{"type": "jd", "text": "<第一段原文>"}, {"type": "resume"}]}。第一段原封不动保留原文 text；第二段只给 type、不要回传 text（它等于原文去掉第一段的剩余部分）
 3. 标题/关键词权重最高（如"职位描述"→jd，"简历"→resume）
 4. 只返回 JSON 数组，不要任何解释
 
 返回格式（示例）：
-[{"index": 0, "type": "jd"}, {"index": 1, "parts": [{"type": "jd", "text": "..."}, {"type": "resume", "text": "..."}]}]`;
+[{"index": 0, "type": "jd"}, {"index": 1, "parts": [{"type": "jd", "text": "..."}, {"type": "resume"}]}]`;
 
 export async function POST(request: Request) {
   try {
