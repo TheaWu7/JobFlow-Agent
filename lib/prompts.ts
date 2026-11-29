@@ -6,19 +6,10 @@ export function buildSystemPrompt(task: TaskType) {
   }
   return `你是 JobFlow-Agent，一个垂直求职场景 Agent。
 必须用中文输出。你正在执行任务：${task}。
-先给用户一段自然、简洁、可流式阅读的说明，然后调用 save_artifact 工具提交结构化结果。
+先给用户一段简短自然、简洁、可流式阅读的说明，然后调用 save_artifact 工具提交结构化结果。
 所有评分均为百分制（0-100 分），不要使用十分制或五分制。
 不要编造不存在的经历；如果材料不足，明确指出缺口。`;
 }
-
-const ARTIFACT_SCHEMA: Record<string, string> = {
-  resume:
-    "{type:\"resume\",title,jdSummary:{role,seniority,mustHave,niceToHave},matchScore(0-100),strengths,gaps,optimizations:[{section,before,after,reason}]}",
-  interview:
-    "{type:\"interview\",title,jdAnalysis:{summary,examPoints},questions:[{id,question,focus,answer}]}",
-  review:
-    "{type:\"review\",title,overallScore(0-100),dimensionScores:[{name,score(0-100),evidence}],weaknessTags,improvements,practicePlan,questions:[{question,deeperMeaning,idealAnswer}]}",
-};
 
 export function buildUserPrompt(body: {
   input: string;
@@ -26,8 +17,7 @@ export function buildUserPrompt(body: {
   transcript: string;
   task: TaskType;
 }) {
-  const { input, context, transcript, task } = body;
-  const schema = ARTIFACT_SCHEMA[task] ?? "";
+  const { input, context, transcript } = body;
 
   return `用户最新输入：
 ${input}
@@ -42,8 +32,7 @@ ${context.resume || "无"}
 聊天记录:
 ${transcript}
 
-请按任务 ${task} 生成并返回对应结构化 Artifact：
-${schema}`;
+请基于以上材料生成结果，并调用 save_artifact 工具提交结构化内容。`;
 }
 
 const SYSTEM_PROMPT_UNKNOWN = `你是 JobFlow-Agent，一个垂直求职场景 Agent。
