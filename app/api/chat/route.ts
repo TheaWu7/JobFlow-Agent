@@ -1,6 +1,7 @@
 import type { Artifact } from "@/types/agent";
 import { safeJsonParse } from "@/lib/utils";
 import { buildSystemPrompt, buildUserPrompt } from "@/lib/prompts";
+import { buildSaveArtifactTool, parseSaveArtifactArgs } from "@/lib/agentTools";
 import { demoMessage, demoArtifact } from "@/lib/demoData";
 import type { ChatRequest } from "@/lib/types";
 
@@ -53,7 +54,10 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
     throw new Error("服务端未配置 DeepSeek API Key。请在 `.env.local` 或 Vercel Environment Variables 中设置。");
   }
 
-  send({ type: "trace", label: "连接 DeepSeek，使用 SSE 流式生成" });
+  const tool = buildSaveArtifactTool(body.task);
+
+  send({ type: "trace", label: "连接 DeepSeek，使用结构化输出生成" });
+
   const response = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
     headers: {
@@ -66,9 +70,10 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
       temperature: 0.35,
       messages: [
         { role: "system", content: buildSystemPrompt(body.task) },
-        { role: "user", content: buildUserPrompt(body) }
-      ]
-    })
+        { role: "user", content: buildUserPrompt(body) },
+      ],
+      ...(tool ? { tools: [tool] } : {}),
+    }),
   });
 
   if (!response.ok || !response.body) {
@@ -80,6 +85,7 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
   const decoder = new TextDecoder();
   let buffer = "";
   let accumulated = "";
+  let toolArgs = "";
   let visibleLength = 0;
 
   while (true) {
@@ -95,22 +101,45 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
         .find((item) => item.startsWith("data:"))
         ?.replace(/^data:\s*/, "");
       if (!line || line === "[DONE]") continue;
-      const parsed = safeJsonParse<{ choices?: Array<{ delta?: { content?: string } }> }>(line);
-      const delta = parsed?.choices?.[0]?.delta?.content;
-      if (delta) {
-        accumulated += delta;
+      const parsed = safeJsonParse<{
+        choices?: Array<{
+          delta?: {
+            content?: string;
+            tool_calls?: Array<{ function?: { name?: string; arguments?: string } }>;
+          };
+        }>;
+      }>(line);
+      const delta = parsed?.choices?.[0]?.delta;
+      if (!delta) continue;
+
+      if (delta.content) {
+        accumulated += delta.content;
         const visible = accumulated.split(/\n```/)[0];
         if (visible.length > visibleLength) {
           send({ type: "delta", text: visible.slice(visibleLength) });
           visibleLength = visible.length;
         }
       }
+      if (delta.tool_calls) {
+        for (const tc of delta.tool_calls) {
+          if (tc.function?.arguments) toolArgs += tc.function.arguments;
+        }
+      }
     }
   }
 
+  // 优先：从工具调用结果读取结构化 Artifact（字段由 JSON Schema 约束）
+  const toolArtifact = toolArgs ? parseSaveArtifactArgs(toolArgs) : null;
+  if (toolArtifact) {
+    send({ type: "trace", label: "通过 save_artifact 工具生成结果" });
+    send({ type: "artifact", artifact: toolArtifact });
+    return;
+  }
+
+  // 兜底：模型未调用工具，退回从文本提取 JSON 的老路径
   const parsedArtifact = parseModelArtifact(accumulated);
   if (parsedArtifact) {
-    send({ type: "trace", label: "结构化 Artifact 解析完成" });
+    send({ type: "trace", label: "工具未调用，回退文本解析" });
     send({ type: "artifact", artifact: parsedArtifact });
   } else {
     send({ type: "trace", label: "模型未返回标准 JSON，已保留聊天文本" });
