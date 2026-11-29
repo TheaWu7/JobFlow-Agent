@@ -195,13 +195,31 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             body: JSON.stringify({ pieces: unknownPieces }),
           });
           const data = await res.json();
-          if (data.results?.length) {
-            const llmLabels = data.results.map((r: { type: string }) => r.type).join("、");
+          const results = data.results as Array<{
+            index: number;
+            type?: "jd" | "resume" | "interview" | "unknown";
+            parts?: Array<{ type: "jd" | "resume" | "interview" | "unknown"; text: string }>;
+          }>;
+          if (results?.length) {
+            const llmLabels = results
+              .map((r) => (r.parts ? r.parts.map((p) => p.type).join("/") : r.type ?? ""))
+              .filter(Boolean)
+              .join("、");
             setTrace((current) => [
               ...current,
               { id: uid("trace"), label: `LLM 素材分类完成：${llmLabels}`, status: "done" },
             ]);
-            regexResults.push(...data.results);
+            for (const r of results) {
+              if (r.parts?.length) {
+                for (const part of r.parts) {
+                  if (part.type && part.text) {
+                    regexResults.push({ type: part.type, text: part.text });
+                  }
+                }
+              } else if (r.type) {
+                regexResults.push({ type: r.type, text: unknownPieces[r.index] ?? "" });
+              }
+            }
           }
         } catch {
           console.warn("LLM 解析失败，使用正则兜底");
@@ -215,6 +233,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
     const mergedContext = mergeContextFromInput(workspaceContext, trimmed, readyAttachments, classified);
     setWorkspaceContext(mergedContext);
+
+    // 素材分类明确跑过、且全部为 unknown（没有 jd/resume/interview）→ 不是求职素材，直接反问意图，不生成结构化内容
+    if (classified && classified.length > 0 && classified.every((item) => item.type === "unknown")) {
+      const message =
+        "这段内容看起来不是 JD、简历或面试记录。请直接告诉我你想做什么：优化简历、准备面试，还是复盘面试？";
+      setArtifact({
+        type: "clarify",
+        title: "需要明确意图",
+        missing: [],
+        nextQuestion: message
+      });
+      setTrace([{ id: uid("trace"), label: "未识别到求职素材，请用户明确意图", status: "done" }]);
+      runTypewriter(assistantId, message);
+      return;
+    }
 
     const effectiveInput = pendingTask ? `${taskLabel(pendingTask)}\n${trimmed}` : trimmed;
     const decision = decideTask(effectiveInput, mergedContext);
