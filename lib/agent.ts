@@ -158,6 +158,11 @@ function missingMaterials(task: TaskType, context: WorkspaceContext) {
       !isSubstantialContent(context.resume) && "resume"
     ].filter(Boolean) as Array<"jd" | "resume">;
   }
+  if (task === "review") {
+    return [
+      !isInterviewMaterial(context.interview) && "interview"
+    ].filter(Boolean) as Array<"interview">;
+  }
   return [];
 }
 
@@ -170,6 +175,10 @@ function isSubstantialContent(text: string | undefined, minLength = 20): boolean
     /^(目标\s*JD|JD|职位描述|岗位要求|任职要求|个人?简历|简历内容|面试记录|职位|职责)[，,。.\s]*$/i;
   if (titleOnlyRE.test(trimmed)) return false;
   return true;
+}
+
+function isInterviewMaterial(interview: WorkspaceContext["interview"]): boolean {
+  return typeof interview === "string" && isSubstantialContent(interview);
 }
 
 /**
