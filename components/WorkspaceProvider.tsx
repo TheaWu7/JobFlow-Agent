@@ -4,9 +4,11 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   buildClarifyMessage,
+  buildMultiIntentMessage,
   classifyByRegex,
   createTrace,
   decideTask,
+  detectIntents,
   materialLabel,
   mergeContextFromInput,
   messagesToTranscript,
@@ -52,6 +54,7 @@ interface WorkspaceApi {
   handleFileChange: (files: FileList | null) => void;
   handleRemoveAttachment: (id: string) => void;
   handleSubmit: (event: FormEvent) => void;
+  selectTask: (task: TaskType) => void;
   handleReset: () => void;
 }
 
@@ -133,11 +136,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setAttachments((current) => current.filter((a) => a.id !== id));
   }
 
-  async function handleSubmit(event: FormEvent) {
+  function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    void submitText(input);
+  }
+
+  function selectTask(task: TaskType) {
+    const phrases: Record<TaskType, string> = {
+      resume: "帮我优化简历",
+      interview: "帮我准备面试",
+      review: "帮我复盘面试",
+      clarify: "",
+      unknown: ""
+    };
+    const text = phrases[task];
+    if (!text) return;
+    void submitText(text);
+  }
+
+  async function submitText(raw: string) {
     if (isStreaming) return;
     clearTypewriter();
-    const trimmed = input.trim();
+    const trimmed = raw.trim();
     if (!trimmed && readyAttachments.length === 0) return;
 
     const userMessage: ChatMessage = {
@@ -260,6 +280,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
 
     const effectiveInput = pendingTask ? `${taskLabel(pendingTask)}\n${trimmed}` : trimmed;
+
+    // 一句话里包含多个意图 → 反问用户选择哪一个，不直接执行
+    const intents = detectIntents(effectiveInput);
+    if (intents.length > 1) {
+      const labels = intents.map(taskLabel);
+      const message = buildMultiIntentMessage(intents);
+      setArtifact({
+        type: "clarify",
+        title: "识别到多个意图",
+        missing: labels,
+        nextQuestion: message,
+        options: intents
+      });
+      setPendingTask(null);
+      setTrace([{ id: uid("trace"), label: "识别到多个意图，请用户选择", status: "done" }]);
+      runTypewriter(assistantId, message);
+      return;
+    }
+
     const decision = decideTask(effectiveInput, mergedContext);
     setTrace(createTrace(decision));
 
@@ -405,6 +444,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     handleFileChange,
     handleRemoveAttachment,
     handleSubmit,
+    selectTask,
     handleReset,
   };
 

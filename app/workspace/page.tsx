@@ -24,6 +24,7 @@ export default function WorkspacePage() {
     handleFileChange,
     handleRemoveAttachment,
     handleSubmit,
+    selectTask,
     handleReset,
   } = useWorkspace();
 
@@ -77,7 +78,7 @@ export default function WorkspacePage() {
 
       {/* Artifact Aside */}
       <aside className={cn(styles.artifactAside, mobileView === "chat" && styles.artifactAsideHidden)}>
-        <ArtifactPanel artifact={artifact} />
+        <ArtifactPanel artifact={artifact} onSelectTask={selectTask} />
       </aside>
     </main>
   );

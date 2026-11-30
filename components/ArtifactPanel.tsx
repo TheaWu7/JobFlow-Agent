@@ -2,13 +2,20 @@
 
 import { memo } from "react";
 import { AlertCircle, ClipboardList } from "lucide-react";
-import type { Artifact } from "@/types/agent";
+import type { Artifact, TaskType } from "@/types/agent";
+import { taskLabel } from "@/lib/agent";
 import { ResumeArtifactView } from "./artifact/ResumeArtifactView";
 import { InterviewArtifactView } from "./artifact/InterviewArtifactView";
 import { ReviewArtifactView } from "./artifact/ReviewArtifactView";
 import styles from "./ArtifactPanel.module.css";
 
-export const ArtifactPanel = memo(function ArtifactPanel({ artifact }: { artifact: Artifact | null }) {
+export const ArtifactPanel = memo(function ArtifactPanel({
+  artifact,
+  onSelectTask
+}: {
+  artifact: Artifact | null;
+  onSelectTask?: (task: TaskType) => void;
+}) {
   if (!artifact) {
     return (
       <section className={styles.emptyState}>
@@ -34,7 +41,21 @@ export const ArtifactPanel = memo(function ArtifactPanel({ artifact }: { artifac
           <h2 className={styles.panelTitle}>{artifact.title}</h2>
         </div>
         <p className={styles.panelMessage}>{artifact.nextQuestion}</p>
-        {!isError && (
+        {artifact.options?.length ? (
+          <div className={styles.choiceRow}>
+            {artifact.options.map((task) => (
+              <button
+                key={task}
+                type="button"
+                className={styles.choiceButton}
+                onClick={() => onSelectTask?.(task)}
+              >
+                {taskLabel(task)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {!isError && !artifact.options?.length && (
           <div className={styles.tagRow}>
             {(artifact.missing ?? []).map((item) => (
               <span key={item} className={styles.tag}>

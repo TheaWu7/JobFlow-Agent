@@ -10,20 +10,38 @@ import type {
 } from "@/types/agent";
 import { uid } from "@/lib/utils";
 
-const taskPatterns: Array<{ task: TaskType; tests: RegExp[] }> = [
+/**
+ * 意图识别：识别输入里出现的所有"动作型"意图（对应三个工具）。
+ * 这是唯一的意图匹配表，单意图路由（decideTask）与多意图检测（detectIntents）共用。
+ * 只匹配明确的动作词（优化/准备/复盘等），避免把粘贴的 JD/简历正文误判成意图。
+ * 返回去重后的意图列表，顺序即优先级：resume → interview → review。
+ */
+const intentPatterns: Array<{ task: TaskType; tests: RegExp[] }> = [
   {
     task: "resume",
-    tests: [/简历.*(优化|定制|匹配|修改)/, /JD.*简历/, /resume|cv/i]
+    tests: [/简历.*(优化|定制|匹配|修改|改|润色|调整)/, /(优化|定制|匹配|修改|改|润色|调整).*简历/],
   },
   {
     task: "interview",
-    tests: [/(模拟|开始|来).*面试/, /面试准备/, /mock interview/i]
+    tests: [/(模拟|开始|准备|来).*面试/, /面试准备/, /mock interview/i],
   },
   {
     task: "review",
-    tests: [/(复盘|总结|分析).*面试/, /面试.*(复盘|总结|分析)/, /(短板|评分|改进)/, /面试.*(记录|对话|过程)/]
-  }
+    tests: [/(复盘|总结|分析).*面试/, /面试.*(复盘|总结|分析)/],
+  },
 ];
+
+export function detectIntents(input: string): TaskType[] {
+  const found = intentPatterns
+    .filter((item) => item.tests.some((test) => test.test(input)))
+    .map((item) => item.task);
+  return [...new Set(found)];
+}
+
+export function buildMultiIntentMessage(intents: TaskType[]) {
+  const labels = intents.map(taskLabel);
+  return `我识别到你的消息里可能同时包含多个意图：${labels.join("、")}。为避免做错，请选择你想先执行哪一个。`;
+}
 
 export function createTrace(decision: AgentDecision): AgentTraceStep[] {
   return [
@@ -50,8 +68,7 @@ export function decideTask(
   input: string,
   context: WorkspaceContext
 ): AgentDecision {
-  const matched = taskPatterns.find((item) => item.tests.some((test) => test.test(input)));
-  const task = matched?.task ?? inferTaskFromContext(input);
+  const task = detectIntents(input)[0] ?? inferTaskFromKeywords(input);
   const missing = missingMaterials(task, context);
 
   return {
@@ -132,11 +149,13 @@ export function messagesToTranscript(messages: ChatMessage[]) {
     .join("\n");
 }
 
-function inferTaskFromContext(input: string): TaskType {
-  if (/(开始|模拟|准备|来).*面试|面试准备|mock interview/i.test(input)) {
-    return "interview";
-  }
-  if (/复盘/.test(input)) {
+/**
+ * 素材/关键词兜底：仅当输入里没有任何"动作词"（detectIntents 返回空）时才用到。
+ * 靠关键词猜一个任务。只服务于单意图路由（decideTask），绝不参与多意图检测——
+ * 否则会重新引入把"提到 JD/简历"误判成意图的问题。
+ */
+function inferTaskFromKeywords(input: string): TaskType {
+  if (/复盘|短板|评分/.test(input)) {
     return "review";
   }
   if (/JD|岗位|职位|简历|resume|cv/i.test(input)) {
@@ -215,10 +234,6 @@ export function classifyByRegex(
 
   // 零或多命中 → 内容模糊或混合，交由 LLM 分类+拆分
   return null;
-}
-
-function looksLikeNewTask(input: string) {
-  return taskPatterns.some((item) => item.tests.some((test) => test.test(input)));
 }
 
 function looksLikeJd(text: string) {

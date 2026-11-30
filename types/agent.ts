@@ -107,6 +107,7 @@ export interface ClarifyArtifact {
   title: string;
   missing: string[];
   nextQuestion: string;
+  options?: TaskType[];
 }
 
 export type Artifact =
