@@ -1,7 +1,7 @@
 import type { Artifact } from "@/types/agent";
 import { safeJsonParse } from "@/lib/utils";
-import { buildSystemPrompt, buildUserPrompt } from "@/lib/prompts";
-import { buildSaveArtifactTool, parseSaveArtifactArgs } from "@/lib/agentTools";
+import { buildRoutingSystemPrompt, buildSystemPrompt, buildUserPrompt } from "@/lib/prompts";
+import { buildArtifactTools, buildSaveArtifactTool, parseArtifactToolArgs, parseSaveArtifactArgs } from "@/lib/agentTools";
 import { demoMessage, demoArtifact } from "@/lib/demoData";
 import type { ChatRequest } from "@/lib/types";
 
@@ -54,9 +54,19 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
     throw new Error("服务端未配置 DeepSeek API Key。请在 `.env.local` 或 Vercel Environment Variables 中设置。");
   }
 
-  const tool = buildSaveArtifactTool(body.task);
+  const routingMode = process.env.ROUTING_MODE || "model";
+  const useModelRouting = routingMode === "model";
+  const tools = useModelRouting
+    ? buildArtifactTools()
+    : (() => {
+        const tool = buildSaveArtifactTool(body.task);
+        return tool ? [tool] : [];
+      })();
 
-  send({ type: "trace", label: "连接 DeepSeek，使用结构化输出生成" });
+  send({
+    type: "trace",
+    label: useModelRouting ? "连接 DeepSeek，模型路由选择工具" : "连接 DeepSeek，使用结构化输出生成"
+  });
 
   const response = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
@@ -69,10 +79,13 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
       stream: true,
       temperature: 0.35,
       messages: [
-        { role: "system", content: buildSystemPrompt(body.task) },
+        {
+          role: "system",
+          content: useModelRouting ? buildRoutingSystemPrompt() : buildSystemPrompt(body.task)
+        },
         { role: "user", content: buildUserPrompt(body) },
       ],
-      ...(tool ? { tools: [tool] } : {}),
+      ...(tools.length ? { tools } : {}),
     }),
   });
 
@@ -85,6 +98,7 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
   const decoder = new TextDecoder();
   let buffer = "";
   let accumulated = "";
+  let toolName = "";
   let toolArgs = "";
   let visibleLength = 0;
 
@@ -105,7 +119,7 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
         choices?: Array<{
           delta?: {
             content?: string;
-            tool_calls?: Array<{ function?: { name?: string; arguments?: string } }>;
+            tool_calls?: Array<{ index?: number; function?: { name?: string; arguments?: string } }>;
           };
         }>;
       }>(line);
@@ -122,21 +136,35 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
       }
       if (delta.tool_calls) {
         for (const tc of delta.tool_calls) {
+          // 只采集第一个工具调用（index 0），避免多工具调用时参数串扰
+          if (tc.index != null && tc.index !== 0) continue;
+          if (tc.function?.name) toolName = tc.function.name;
           if (tc.function?.arguments) toolArgs += tc.function.arguments;
         }
       }
     }
   }
 
-  // 优先：从工具调用结果读取结构化 Artifact（字段由 JSON Schema 约束）
-  const toolArtifact = toolArgs ? parseSaveArtifactArgs(toolArgs) : null;
-  if (toolArtifact) {
-    send({ type: "trace", label: "通过 save_artifact 工具生成结果" });
-    send({ type: "artifact", artifact: toolArtifact });
-    return;
+  // 按路由模式分派工具调用结果
+  if (useModelRouting) {
+    if (toolName) {
+      const artifact = parseArtifactToolArgs(toolName, toolArgs);
+      if (artifact) {
+        send({ type: "trace", label: `通过 ${toolName} 工具生成结果` });
+        send({ type: "artifact", artifact });
+        return;
+      }
+    }
+  } else {
+    const toolArtifact = toolArgs ? parseSaveArtifactArgs(toolArgs) : null;
+    if (toolArtifact) {
+      send({ type: "trace", label: "通过 save_artifact 工具生成结果" });
+      send({ type: "artifact", artifact: toolArtifact });
+      return;
+    }
   }
 
-  // 兜底：模型未调用工具，退回从文本提取 JSON 的老路径
+  // 兜底：模型未调用工具或工具解析失败，退回从文本提取 JSON 的老路径
   const parsedArtifact = parseModelArtifact(accumulated);
   if (parsedArtifact) {
     send({ type: "trace", label: "工具未调用，回退文本解析" });

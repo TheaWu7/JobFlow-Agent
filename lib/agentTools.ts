@@ -46,6 +46,59 @@ export function parseSaveArtifactArgs(raw: string): Artifact | null {
   return null;
 }
 
+export const ARTIFACT_TOOL_NAMES: Record<string, TaskType | undefined> = {
+  optimize_resume: "resume",
+  prepare_interview: "interview",
+  review_interview: "review"
+};
+
+/**
+ * 返回三个功能工具（语义化命名）。模型在单次调用里自行路由，选择其中之一。
+ * 每个工具的 parameters 对应 ARTIFACT_SCHEMAS 中该任务的 schema。
+ */
+export function buildArtifactTools(): ToolDefinition[] {
+  return [
+    {
+      type: "function",
+      function: {
+        name: "optimize_resume",
+        description:
+          "根据目标 JD 优化用户简历，给出匹配度与修改建议。当用户需要简历优化 / 简历修改，且 JD 与简历素材齐全时调用。",
+        parameters: ARTIFACT_SCHEMAS.resume
+      }
+    },
+    {
+      type: "function",
+      function: {
+        name: "prepare_interview",
+        description:
+          "基于 JD 与简历生成面试准备题目、考察点与参考回答。当用户需要面试准备 / 模拟面试，且素材齐全时调用。",
+        parameters: ARTIFACT_SCHEMAS.interview
+      }
+    },
+    {
+      type: "function",
+      function: {
+        name: "review_interview",
+        description:
+          "复盘用户面试表现，给出评分、短板与改进建议。当用户需要面试复盘，且已有面试记录时调用。",
+        parameters: ARTIFACT_SCHEMAS.review
+      }
+    }
+  ];
+}
+
+/**
+ * 按工具名解析 tool_call 返回的 arguments，并校验 artifact.type 与工具一致。
+ */
+export function parseArtifactToolArgs(name: string, raw: string): Artifact | null {
+  const task = ARTIFACT_TOOL_NAMES[name];
+  if (!task) return null;
+  const parsed = safeJsonParse<Artifact>(raw);
+  if (parsed && parsed.type === task) return parsed;
+  return null;
+}
+
 const stringArray = { type: "array", items: { type: "string" } } as const;
 
 const ARTIFACT_SCHEMAS: Record<string, Record<string, unknown>> = {
