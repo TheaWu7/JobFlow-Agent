@@ -410,7 +410,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (eventData.type === "artifact") {
       setArtifact(eventData.artifact);
       if (eventData.artifact.type !== "clarify") {
-        saveArtifactToHistory(eventData.artifact, historySummary(eventData.artifact));
+        void saveArtifactToHistory(eventData.artifact, historySummary(eventData.artifact));
       }
       setTrace((current) => markLastTrace(current, "done"));
       setMobileView("artifact");

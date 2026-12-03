@@ -10,3 +10,5 @@ dist
 # TS增量编译缓存
 *.tsbuildinfo
 tsconfig.tsbuildinfo
+# 学习笔记
+docs/learning/

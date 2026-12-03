@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Clock, FileClock, Trash2 } from "lucide-react";
-import { clearHistory, loadHistory } from "@/lib/history";
+import { clearHistory, loadHistory, loadLocalHistory, sameHistory } from "@/lib/history";
 import type { HistoryRecord } from "@/types/agent";
 import styles from "./history.module.css";
 import { JsonBlock } from "@/components/JsonBlock";
@@ -11,7 +11,14 @@ export default function HistoryPage() {
   const [records, setRecords] = useState<HistoryRecord[]>([]);
 
   useEffect(() => {
-    const refresh = () => setRecords(loadHistory());
+    // 先用 localStorage 秒开（只在浏览器端，同步、无网络等待）
+    setRecords(loadLocalHistory());
+
+    const refresh = () => {
+      loadHistory().then((fresh) => {
+        setRecords((current) => (sameHistory(current, fresh) ? current : fresh));
+      });
+    };
     refresh();
     window.addEventListener("interviewflow-history-updated", refresh);
     return () => window.removeEventListener("interviewflow-history-updated", refresh);
