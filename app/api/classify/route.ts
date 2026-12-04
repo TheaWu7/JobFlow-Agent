@@ -1,4 +1,5 @@
 import { safeJsonParse } from "@/lib/utils";
+import { guardApi } from "@/lib/apiGuard";
 
 export const runtime = "nodejs";
 
@@ -32,6 +33,9 @@ const CLASSIFY_PROMPT = `你是一个文本分类与拆分器。输入是若干�
 [{"index": 0, "type": "jd"}, {"index": 1, "parts": [{"type": "jd", "text": "..."}, {"type": "resume"}]}]`;
 
 export async function POST(request: Request) {
+  const guard = await guardApi(request);
+  if (guard) return guard;
+
   try {
     const body = (await request.json()) as ClassifyRequest;
     const { pieces } = body;

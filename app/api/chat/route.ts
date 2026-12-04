@@ -4,10 +4,14 @@ import { buildRoutingSystemPrompt, buildSystemPrompt, buildUserPrompt } from "@/
 import { buildArtifactTools, buildSaveArtifactTool, parseArtifactToolArgs, parseSaveArtifactArgs } from "@/lib/agentTools";
 import { demoMessage, demoArtifact } from "@/lib/demoData";
 import type { ChatRequest } from "@/lib/types";
+import { guardApi } from "@/lib/apiGuard";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const guard = await guardApi(request);
+  if (guard) return guard;
+
   const body = (await request.json()) as ChatRequest;
   const encoder = new TextEncoder();
 
