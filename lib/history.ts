@@ -2,16 +2,10 @@
 
 import type { Artifact, HistoryRecord } from "@/types/agent";
 import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 const HISTORY_KEY = "interviewflow.history.v1";
 const MAX_HISTORY = 30;
-
-// 判断 Supabase 是否已配置（两个 NEXT_PUBLIC 变量都非空才算配置好）
-function isSupabaseConfigured(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  );
-}
 
 // 原本读 localStorage 的逻辑，改名为私有函数，作为兜底
 export function loadLocalHistory(): HistoryRecord[] {
