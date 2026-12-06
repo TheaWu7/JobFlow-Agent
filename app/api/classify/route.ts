@@ -1,6 +1,6 @@
 import { safeJsonParse } from "@/lib/utils";
 import { guardApi } from "@/lib/apiGuard";
-import { logger } from "@/lib/logger";
+import { record } from "@/lib/metrics";
 
 export const runtime = "nodejs";
 
@@ -44,18 +44,19 @@ export async function POST(request: Request) {
     const { pieces } = body;
 
     if (!pieces?.length) {
-      logger.info("classify.done", { pieces: 0, duration_ms: Date.now() - startedAt });
+      record("classify.done", { duration_ms: Date.now() - startedAt, status: 200 });
       return Response.json({ results: [] });
     }
 
     const results = await classifyWithLLM(pieces);
-    logger.info("classify.done", { pieces: pieces.length, duration_ms: Date.now() - startedAt });
+    record("classify.done", { duration_ms: Date.now() - startedAt, status: 200 });
     return Response.json({ results });
   } catch (error) {
-    logger.error("classify.error", {
+    record("classify.error", {
       message: error instanceof Error ? error.message : "unknown",
-      duration_ms: Date.now() - startedAt
-    });
+      duration_ms: Date.now() - startedAt,
+      status: 500
+    }, "error");
     return Response.json({ results: [] });
   }
 }
@@ -66,7 +67,7 @@ async function classifyWithLLM(pieces: string[]): Promise<ClassifyResult[]> {
   const model = process.env.DEEPSEEK_MODEL || "deepseek-v4-pro";
 
   if (!apiKey) {
-    logger.warn("classify.no_api_key");
+    record("classify.no_api_key", {}, "warn");
     return [];
   }
 
@@ -94,7 +95,7 @@ async function classifyWithLLM(pieces: string[]): Promise<ClassifyResult[]> {
   });
 
   if (!response.ok) {
-    logger.error("classify.deepseek_error", { status: response.status });
+    record("classify.deepseek_error", { status: response.status }, "error");
     return [];
   }
 

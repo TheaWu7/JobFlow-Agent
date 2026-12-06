@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/supabase/requireUser";
 import { getClientIp, rateLimit } from "@/lib/rateLimit";
-import { logger } from "@/lib/logger";
+import { record } from "@/lib/metrics";
 
 /**
  * 接口守门员：鉴权 + 限流。
@@ -10,14 +10,14 @@ import { logger } from "@/lib/logger";
 export async function guardApi(request: Request): Promise<Response | null> {
   const auth = await requireUser();
   if (auth.enforce && !auth.user) {
-    logger.warn("api.unauthorized");
+    record("api.unauthorized", { status: 401 }, "warn");
     return Response.json({ error: "未登录" }, { status: 401 });
   }
 
   const rateLimitKey = auth.user?.id ?? getClientIp(request);
   const limit = rateLimit(rateLimitKey);
   if (!limit.allowed) {
-    logger.warn("api.rate_limited", { retryAfter: limit.retryAfter });
+    record("api.rate_limited", { status: 429, message: `retryAfter ${limit.retryAfter}s` }, "warn");
     return new Response("Too Many Requests", {
       status: 429,
       headers: { "Retry-After": String(limit.retryAfter) }
