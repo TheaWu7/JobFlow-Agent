@@ -18,6 +18,7 @@ import {
 import { readFiles } from "@/lib/fileReader";
 import { saveArtifactToHistory } from "@/lib/history";
 import { loadSettings } from "@/lib/settings";
+import { logger } from "@/lib/logger";
 import { clearWorkspaceDraft, loadWorkspaceDraft, saveWorkspaceDraft } from "@/lib/workspaceState";
 import { useTypewriter } from "@/hooks/useTypewriter";
 import { uid } from "@/lib/utils";
@@ -252,7 +253,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             }
           }
         } catch {
-          console.warn("LLM 解析失败，使用正则兜底");
+          logger.warn("llm.parse_fallback");
         }
       }
 

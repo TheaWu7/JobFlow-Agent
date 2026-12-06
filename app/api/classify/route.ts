@@ -1,5 +1,6 @@
 import { safeJsonParse } from "@/lib/utils";
 import { guardApi } from "@/lib/apiGuard";
+import { logger } from "@/lib/logger";
 
 export const runtime = "nodejs";
 
@@ -36,17 +37,25 @@ export async function POST(request: Request) {
   const guard = await guardApi(request);
   if (guard) return guard;
 
+  const startedAt = Date.now();
+
   try {
     const body = (await request.json()) as ClassifyRequest;
     const { pieces } = body;
 
     if (!pieces?.length) {
+      logger.info("classify.done", { pieces: 0, duration_ms: Date.now() - startedAt });
       return Response.json({ results: [] });
     }
 
     const results = await classifyWithLLM(pieces);
+    logger.info("classify.done", { pieces: pieces.length, duration_ms: Date.now() - startedAt });
     return Response.json({ results });
   } catch (error) {
+    logger.error("classify.error", {
+      message: error instanceof Error ? error.message : "unknown",
+      duration_ms: Date.now() - startedAt
+    });
     return Response.json({ results: [] });
   }
 }
@@ -57,7 +66,7 @@ async function classifyWithLLM(pieces: string[]): Promise<ClassifyResult[]> {
   const model = process.env.DEEPSEEK_MODEL || "deepseek-v4-pro";
 
   if (!apiKey) {
-    console.warn("classify: no API key, fallback to regex");
+    logger.warn("classify.no_api_key");
     return [];
   }
 
@@ -85,7 +94,7 @@ async function classifyWithLLM(pieces: string[]): Promise<ClassifyResult[]> {
   });
 
   if (!response.ok) {
-    console.error("classify: DeepSeek error", response.status);
+    logger.error("classify.deepseek_error", { status: response.status });
     return [];
   }
 

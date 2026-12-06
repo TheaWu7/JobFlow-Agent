@@ -5,15 +5,18 @@ import { buildArtifactTools, buildSaveArtifactTool, parseArtifactToolArgs, parse
 import { demoMessage, demoArtifact } from "@/lib/demoData";
 import type { ChatRequest } from "@/lib/types";
 import { guardApi } from "@/lib/apiGuard";
+import { logger } from "@/lib/logger";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   const guard = await guardApi(request);
   if (guard) return guard;
 
   const body = (await request.json()) as ChatRequest;
   const encoder = new TextEncoder();
+  logger.info("chat.request", { task: body.task, demoMode: body.demoMode });
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -29,7 +32,12 @@ export async function POST(request: Request) {
           await streamDeepSeek(body, send);
         }
         send({ type: "done" });
+        logger.info("chat.done", { duration_ms: Date.now() - startedAt });
       } catch (error) {
+        logger.error("chat.error", {
+          message: error instanceof Error ? error.message : "模型服务调用失败",
+          duration_ms: Date.now() - startedAt
+        });
         send({
           type: "error",
           message: error instanceof Error ? error.message : "模型服务调用失败"
