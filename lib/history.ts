@@ -79,9 +79,13 @@ export async function loadHistory(): Promise<HistoryRecord[]> {
   }
 }
 
-export async function saveArtifactToHistory(artifact: Artifact, summary: string): Promise<void> {
+export async function saveArtifactToHistory(
+  artifact: Artifact,
+  summary: string,
+  requestId?: string
+): Promise<void> {
   const record: HistoryRecord = {
-    id: crypto.randomUUID(),
+    id: requestId ?? crypto.randomUUID(), // 幂等：id 稳定为 requestId，重复保存不插重复行
     type: artifact.type,
     title: artifact.title,
     createdAt: new Date().toISOString(),
@@ -89,12 +93,12 @@ export async function saveArtifactToHistory(artifact: Artifact, summary: string)
     artifact
   };
 
-  // 先写 localStorage（兜底：未配置/未登录/离线也能用，并触发 UI 更新事件）
-  const next = [record, ...loadLocalHistory()].slice(0, MAX_HISTORY);
+  // 先写 localStorage（兜底 + 缓存），按 id 去重：同一 requestId 不重复
+  const next = [record, ...loadLocalHistory().filter((r) => r.id !== record.id)].slice(0, MAX_HISTORY);
   writeLocalHistory(next);
   window.dispatchEvent(new Event("interviewflow-history-updated"));
 
-  // 再写 Supabase（配置了 + 登录了才写；失败静默，不影响本地展示）
+  // 再写 Supabase：upsert（有同 id 就更新、无则插入），幂等
   if (!isSupabaseConfigured()) return;
   try {
     const supabase = createClient();
@@ -103,7 +107,7 @@ export async function saveArtifactToHistory(artifact: Artifact, summary: string)
     } = await supabase.auth.getSession();
     if (!session?.user) return;
 
-    await supabase.from("artifacts").insert({
+    await supabase.from("artifacts").upsert({
       id: record.id,
       user_id: session.user.id,
       task_type: record.type,

@@ -385,7 +385,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             ?.replace(/^data:\s*/, "");
           if (!line) continue;
           const eventData = JSON.parse(line) as StreamEvent;
-          handleStreamEvent(eventData, assistantId);
+          handleStreamEvent(eventData, assistantId, requestId);
         }
       }
     } catch (error) {
@@ -403,7 +403,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  function handleStreamEvent(eventData: StreamEvent, assistantId: string) {
+  function handleStreamEvent(eventData: StreamEvent, assistantId: string, requestId?: string) {
     if (eventData.type === "trace") {
       setTrace((current) => [...markLastTrace(current, "done"), { id: uid("trace"), label: eventData.label, status: "running" }]);
     }
@@ -413,7 +413,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (eventData.type === "artifact") {
       setArtifact(eventData.artifact);
       if (eventData.artifact.type !== "clarify") {
-        void saveArtifactToHistory(eventData.artifact, historySummary(eventData.artifact));
+        void saveArtifactToHistory(eventData.artifact, historySummary(eventData.artifact), requestId);
       }
       setTrace((current) => markLastTrace(current, "done"));
       setMobileView("artifact");
