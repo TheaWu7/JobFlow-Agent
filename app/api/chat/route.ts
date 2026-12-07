@@ -6,6 +6,7 @@ import { demoMessage, demoArtifact } from "@/lib/demoData";
 import type { ChatRequest } from "@/lib/types";
 import { guardApi } from "@/lib/apiGuard";
 import { record } from "@/lib/metrics";
+import { getIdempotentResult, setIdempotentResult } from "@/lib/idempotency";
 
 export const runtime = "nodejs";
 
@@ -18,9 +19,37 @@ export async function POST(request: Request) {
   const encoder = new TextEncoder();
   record("chat.request", { task: body.task, demoMode: body.demoMode });
 
+  const sseHeaders = {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive"
+  };
+
+  // 防重入：同一个 requestId 已经出过结果 → 直接重放，不再调模型
+  const cached = getIdempotentResult(body.requestId);
+  if (cached) {
+    record("chat.idempotent_hit", { task: body.task, demoMode: body.demoMode });
+    const replay = new ReadableStream({
+      async start(controller) {
+        const send = (payload: unknown) => {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+        };
+        send({ type: "trace", label: "命中幂等缓存，直接返回上次结果" });
+        send({ type: "artifact", artifact: cached });
+        send({ type: "done" });
+        controller.close();
+      }
+    });
+    return new Response(replay, { headers: sseHeaders });
+  }
+
   const stream = new ReadableStream({
     async start(controller) {
       const send = (payload: unknown) => {
+        // 拦截 artifact：缓存最终结果，供同一 requestId 的重试重放
+        if (payload && typeof payload === "object" && (payload as { type?: string }).type === "artifact") {
+          setIdempotentResult(body.requestId, (payload as { artifact: Artifact }).artifact);
+        }
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
       };
 
@@ -56,13 +85,7 @@ export async function POST(request: Request) {
     }
   });
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive"
-    }
-  });
+  return new Response(stream, { headers: sseHeaders });
 }
 
 async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => void) {

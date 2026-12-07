@@ -334,6 +334,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     placeholderId?: string
   ) {
     setIsStreaming(true);
+    const requestId = crypto.randomUUID();
     clearTypewriter();
     const assistantId = placeholderId ?? uid("msg");
     if (!placeholderId) {
@@ -353,6 +354,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          requestId,
           task,
           input: userInput,
           context: nextContext,
