@@ -34,8 +34,8 @@ const CLASSIFY_PROMPT = `你是一个文本分类与拆分器。输入是若干�
 [{"index": 0, "type": "jd"}, {"index": 1, "parts": [{"type": "jd", "text": "..."}, {"type": "resume"}]}]`;
 
 export async function POST(request: Request) {
-  const guard = await guardApi(request);
-  if (guard) return guard;
+  const { response } = await guardApi(request);
+  if (response) return response;
 
   const startedAt = Date.now();
 

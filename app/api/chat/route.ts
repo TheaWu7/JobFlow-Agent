@@ -7,13 +7,14 @@ import type { ChatRequest } from "@/lib/types";
 import { guardApi } from "@/lib/apiGuard";
 import { record } from "@/lib/metrics";
 import { getIdempotentResult, setIdempotentResult } from "@/lib/idempotency";
+import { persistArtifact } from "@/lib/supabase/artifacts";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
-  const guard = await guardApi(request);
-  if (guard) return guard;
+  const { response, user } = await guardApi(request);
+  if (response) return response;
 
   const body = (await request.json()) as ChatRequest;
   const encoder = new TextEncoder();
@@ -46,9 +47,11 @@ export async function POST(request: Request) {
   const stream = new ReadableStream({
     async start(controller) {
       const send = (payload: unknown) => {
-        // 拦截 artifact：缓存最终结果，供同一 requestId 的重试重放
+        // 拦截 artifact：缓存结果（防重入）+ 后端落库（断网恢复）
         if (payload && typeof payload === "object" && (payload as { type?: string }).type === "artifact") {
-          setIdempotentResult(body.requestId, (payload as { artifact: Artifact }).artifact);
+          const artifact = (payload as { artifact: Artifact }).artifact;
+          setIdempotentResult(body.requestId, artifact);
+          void persistArtifact(user?.id ?? null, artifact, body.requestId);
         }
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
       };
