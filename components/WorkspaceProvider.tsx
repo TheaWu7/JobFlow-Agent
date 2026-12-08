@@ -17,6 +17,7 @@ import {
 } from "@/lib/agent";
 import { readFiles } from "@/lib/fileReader";
 import { saveArtifactToHistory } from "@/lib/history";
+import { historySummary } from "@/lib/historySummary";
 import { loadSettings } from "@/lib/settings";
 import { logger } from "@/lib/logger";
 import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
@@ -475,21 +476,4 @@ export function useWorkspace() {
 function markLastTrace(trace: AgentTraceStep[], status: AgentTraceStep["status"]) {
   if (!trace.length) return trace;
   return trace.map((item, index) => (index === trace.length - 1 ? { ...item, status } : item));
-}
-
-function historySummary(artifact: Artifact) {
-  if (artifact.type === "resume")
-    return `匹配度 ${artifact.matchScore}，${
-      Array.isArray(artifact.optimizations) ? artifact.optimizations.length : 0
-    } 条优化建议`;
-  if (artifact.type === "interview")
-    return `${
-      Array.isArray(artifact.questions) ? artifact.questions.length : 0
-    } 道面试准备题目`;
-  if (artifact.type === "review")
-    return `综合评分 ${artifact.overallScore <= 10 ? artifact.overallScore * 10 : artifact.overallScore}，${
-      Array.isArray(artifact.weaknessTags) ? artifact.weaknessTags.length : 0
-    } 个短板标签`;
-
-  return artifact.title;
 }

@@ -1,6 +1,7 @@
 import type { Artifact } from "@/types/agent";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { historySummary } from "@/lib/historySummary";
 
 // 后端落库：结果一生成就持久化到 artifacts（用 service_role，不依赖前端收没收到）。
 // 这是「断网恢复」的关键——即使前端断网没收到结果，结果也已经安全落库了。
@@ -20,7 +21,7 @@ export async function persistArtifact(
       user_id: userId,
       task_type: artifact.type,
       title: artifact.title,
-      summary: "", // 前端收到后会补上真实 summary
+      summary: historySummary(artifact),
       artifact,
       created_at: new Date().toISOString()
     });
