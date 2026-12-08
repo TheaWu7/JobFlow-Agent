@@ -19,6 +19,8 @@ import { readFiles } from "@/lib/fileReader";
 import { saveArtifactToHistory } from "@/lib/history";
 import { loadSettings } from "@/lib/settings";
 import { logger } from "@/lib/logger";
+import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
+import { withRetry } from "@/lib/withRetry";
 import { clearWorkspaceDraft, loadWorkspaceDraft, saveWorkspaceDraft } from "@/lib/workspaceState";
 import { useTypewriter } from "@/hooks/useTypewriter";
 import { uid } from "@/lib/utils";
@@ -349,19 +351,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       ]);
     }
 
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          requestId,
-          task,
-          input: userInput,
-          context: nextContext,
-          transcript: messagesToTranscript(nextMessages),
-          demoMode: loadSettings().demoMode
-        })
-      });
+    // 断网恢复：一次流式请求，失败后自动重试（同一 requestId，后端会重放结果）
+    const streamOnce = async () => {
+      const response = await fetchWithTimeout(
+        "/api/chat",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            requestId,
+            task,
+            input: userInput,
+            context: nextContext,
+            transcript: messagesToTranscript(nextMessages),
+            demoMode: loadSettings().demoMode
+          })
+        },
+        60_000
+      );
 
       if (!response.ok || !response.body) {
         throw new Error("Agent API 请求失败");
@@ -388,6 +395,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           handleStreamEvent(eventData, assistantId, requestId);
         }
       }
+    };
+
+    try {
+      await withRetry(streamOnce, { maxAttempts: 3 });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Agent 执行失败";
       runTypewriter(assistantId, `\n${message}`);
