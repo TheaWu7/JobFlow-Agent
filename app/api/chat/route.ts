@@ -1,7 +1,7 @@
 import type { Artifact } from "@/types/agent";
 import { safeJsonParse } from "@/lib/utils";
 import { buildRoutingSystemPrompt, buildSystemPrompt, buildUserPrompt } from "@/lib/prompts";
-import { buildArtifactTools, buildSaveArtifactTool, parseArtifactToolArgs, parseSaveArtifactArgs } from "@/lib/agentTools";
+import { buildArtifactTools, buildSaveArtifactTool, parseArtifactToolArgs, parseModelArtifact, parseSaveArtifactArgs } from "@/lib/agentTools";
 import { demoMessage, demoArtifact } from "@/lib/demoData";
 import type { ChatRequest } from "@/lib/types";
 import { guardApi } from "@/lib/apiGuard";
@@ -229,16 +229,4 @@ async function streamDemo(body: ChatRequest, send: (payload: unknown) => void) {
   }
   send({ type: "trace", label: "Demo Artifact 生成完成" });
   send({ type: "artifact", artifact: demoArtifact(body) });
-}
-
-function parseModelArtifact(raw: string): Artifact | null {
-  const parsed = safeJsonParse<{ artifact?: Artifact }>(raw);
-  if (parsed?.artifact?.type) {
-    return parsed.artifact;
-  }
-  const direct = safeJsonParse<Artifact>(raw);
-  if (direct?.type) {
-    return direct;
-  }
-  return null;
 }

@@ -13,3 +13,5 @@ tsconfig.tsbuildinfo
 # 学习笔记
 docs/learning/
 .vscode/
+# 本地评测记录
+docs/eval-artifacts

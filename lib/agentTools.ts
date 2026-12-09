@@ -219,3 +219,16 @@ const ARTIFACT_SCHEMAS: Record<string, Record<string, unknown>> = {
     ]
   }
 };
+
+// 兜底解析：模型没走工具、直接输出 fenced JSON 时，从文本里提取 artifact
+export function parseModelArtifact(raw: string): Artifact | null {
+  const parsed = safeJsonParse<{ artifact?: Artifact }>(raw);
+  if (parsed?.artifact?.type) {
+    return parsed.artifact;
+  }
+  const direct = safeJsonParse<Artifact>(raw);
+  if (direct?.type) {
+    return direct;
+  }
+  return null;
+}
