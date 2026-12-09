@@ -49,6 +49,7 @@ interface WorkspaceApi {
   input: string;
   attachments: UploadedAttachment[];
   artifact: Artifact | null;
+  artifactRequestId: string | null;
   trace: AgentTraceStep[];
   isStreaming: boolean;
   isReadingFiles: boolean;
@@ -70,6 +71,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [workspaceContext, setWorkspaceContext] = useState<WorkspaceContext>({});
   const [artifact, setArtifact] = useState<Artifact | null>(null);
+  const [artifactRequestId, setArtifactRequestId] = useState<string | null>(null);
   const [trace, setTrace] = useState<AgentTraceStep[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isReadingFiles, setIsReadingFiles] = useState(false);
@@ -93,6 +95,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setAttachments(draft.attachments);
     setWorkspaceContext(draft.context);
     setArtifact(draft.artifact);
+    setArtifactRequestId(draft.artifactRequestId ?? null);
     setTrace(draft.trace);
     setPendingTask(draft.pendingTask);
 
@@ -103,6 +106,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setAttachments(draft.attachments);
       setWorkspaceContext(draft.context);
       setArtifact(draft.artifact);
+      setArtifactRequestId(draft.artifactRequestId ?? null);
       setTrace(draft.trace);
       setPendingTask(draft.pendingTask);
     };
@@ -119,10 +123,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       attachments,
       context: workspaceContext,
       artifact,
+      artifactRequestId,
       trace,
       pendingTask,
     });
-  }, [messages, input, attachments, workspaceContext, artifact, trace, pendingTask]);
+  }, [messages, input, attachments, workspaceContext, artifact, artifactRequestId, trace, pendingTask]);
 
   // ── typewriter ──
   const { runTypewriter, clearTypewriter } = useTypewriter(setMessages);
@@ -321,6 +326,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
 
     setArtifact(null);
+    setArtifactRequestId(null);
     setPendingTask(null);
     await runAgent(decision.task, trimmed || effectiveInput, mergedContext, nextMessages, assistantId);
   }
@@ -424,6 +430,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     if (eventData.type === "artifact") {
       setArtifact(eventData.artifact);
+      setArtifactRequestId(requestId ?? null);
       if (eventData.artifact.type !== "clarify") {
         void saveArtifactToHistory(eventData.artifact, historySummary(eventData.artifact), requestId);
       }
@@ -450,6 +457,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     input,
     attachments,
     artifact,
+    artifactRequestId,
     trace,
     isStreaming,
     isReadingFiles,

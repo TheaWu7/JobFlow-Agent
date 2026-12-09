@@ -7,13 +7,24 @@ import { taskLabel } from "@/lib/agent";
 import { ResumeArtifactView } from "./artifact/ResumeArtifactView";
 import { InterviewArtifactView } from "./artifact/InterviewArtifactView";
 import { ReviewArtifactView } from "./artifact/ReviewArtifactView";
+import { FeedbackBar } from "./FeedbackBar";
 import styles from "./ArtifactPanel.module.css";
+
+// 三个真实结果视图共用一个渲染入口，避免把 wrapper 重复写三遍
+function renderArtifactView(artifact: Artifact) {
+  if (artifact.type === "resume") return <ResumeArtifactView artifact={artifact} />;
+  if (artifact.type === "interview") return <InterviewArtifactView artifact={artifact} />;
+  if (artifact.type === "review") return <ReviewArtifactView artifact={artifact} />;
+  return null;
+}
 
 export const ArtifactPanel = memo(function ArtifactPanel({
   artifact,
+  artifactId,
   onSelectTask
 }: {
   artifact: Artifact | null;
+  artifactId?: string | null;
   onSelectTask?: (task: TaskType) => void;
 }) {
   if (!artifact) {
@@ -28,9 +39,16 @@ export const ArtifactPanel = memo(function ArtifactPanel({
     );
   }
 
-  if (artifact.type === "resume") return <ResumeArtifactView artifact={artifact} />;
-  if (artifact.type === "interview") return <InterviewArtifactView artifact={artifact} />;
-  if (artifact.type === "review") return <ReviewArtifactView artifact={artifact} />;
+  const feedback = artifactId ? <FeedbackBar artifactId={artifactId} /> : null;
+
+  if (artifact.type === "resume" || artifact.type === "interview" || artifact.type === "review") {
+    return (
+      <div className={styles.artifactStack}>
+        {renderArtifactView(artifact)}
+        {feedback}
+      </div>
+    );
+  }
 
   if (artifact.type === "clarify") {
     const isError = artifact.title === "请求失败";

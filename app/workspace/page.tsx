@@ -15,6 +15,7 @@ export default function WorkspacePage() {
     input,
     attachments,
     artifact,
+    artifactRequestId,
     trace,
     isStreaming,
     isReadingFiles,
@@ -78,7 +79,7 @@ export default function WorkspacePage() {
 
       {/* Artifact Aside */}
       <aside className={cn(styles.artifactAside, mobileView === "chat" && styles.artifactAsideHidden)}>
-        <ArtifactPanel artifact={artifact} onSelectTask={selectTask} />
+        <ArtifactPanel artifact={artifact} artifactId={artifactRequestId} onSelectTask={selectTask} />
       </aside>
     </main>
   );

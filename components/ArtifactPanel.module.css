@@ -722,3 +722,101 @@
 .textBlockContentStrong {
   color: var(--color-ink);
 }
+
+/* ===== Feedback Bar ===== */
+.artifactStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.feedbackBar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  padding: var(--space-3) var(--space-4);
+}
+
+.feedbackBarRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.feedbackLabel {
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  margin-right: var(--space-1);
+}
+
+.feedbackButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background: var(--color-panel);
+  padding: var(--space-1) var(--space-2);
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.feedbackButton:hover {
+  border-color: var(--color-brand);
+  color: var(--color-brand);
+}
+
+.feedbackButtonGood {
+  border-color: var(--color-brand);
+  background: var(--color-brand-10);
+  color: var(--color-brand);
+}
+
+.feedbackButtonBad {
+  border-color: var(--color-accent);
+  background: var(--color-accent-10);
+  color: var(--color-accent);
+}
+
+.feedbackReasonRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.feedbackReasonInput {
+  flex: 1;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background: var(--color-panel);
+  padding: var(--space-1) var(--space-2);
+  font-size: 0.8125rem;
+  color: var(--color-ink);
+}
+
+.feedbackReasonInput:focus {
+  outline: none;
+  border-color: var(--color-brand);
+}
+
+.feedbackReasonSubmit {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-brand-30);
+  background: var(--color-brand-10);
+  padding: var(--space-1) var(--space-3);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-brand);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.feedbackReasonSubmit:hover {
+  border-color: var(--color-brand);
+  background: var(--color-brand-30);
+}

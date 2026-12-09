@@ -10,6 +10,7 @@ export interface WorkspaceDraft {
   attachments: UploadedAttachment[];
   context: WorkspaceContext;
   artifact: Artifact | null;
+  artifactRequestId: string | null;
   trace: AgentTraceStep[];
   pendingTask: TaskType | null;
 }
@@ -20,6 +21,7 @@ export const defaultWorkspaceDraft: WorkspaceDraft = {
   attachments: [],
   context: {},
   artifact: null,
+  artifactRequestId: null,
   trace: [],
   pendingTask: null
 };
