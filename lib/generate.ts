@@ -1,5 +1,5 @@
 import type { Artifact } from "@/types/agent";
-import type { ChatRequest } from "@/lib/types";
+import type { ChatRequest, TokenUsage } from "@/lib/types";
 import { buildRoutingSystemPrompt, buildSystemPrompt, buildUserPrompt } from "@/lib/prompts";
 import {
   buildArtifactTools,
@@ -9,11 +9,16 @@ import {
   parseSaveArtifactArgs
 } from "@/lib/agentTools";
 
+export interface GenerateOutput {
+  artifact: Artifact | null;
+  usage: TokenUsage | null;
+}
+
 // 非流式生成：和 chat 路由共用同一套 tools/prompt（含 ROUTING_MODE 路由逻辑），
-// 只是 stream:false、直接返回 Artifact。给离线评测脚本（5.3）用，避免走 HTTP 流式解析。
-export async function generateArtifact(body: ChatRequest): Promise<Artifact | null> {
+// 只是 stream:false、直接返回 Artifact + token 用量。给离线评测脚本（5.3）用。
+export async function generateArtifact(body: ChatRequest): Promise<GenerateOutput> {
   const apiKey = process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) return null;
+  if (!apiKey) return { artifact: null, usage: null };
 
   const baseUrl = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com";
   const model = process.env.DEEPSEEK_MODEL || "deepseek-v4-pro";
@@ -38,6 +43,7 @@ export async function generateArtifact(body: ChatRequest): Promise<Artifact | nu
         model,
         stream: false,
         temperature: 0.35,
+        thinking: { type: "disabled" }, // 关闭思考模式（省成本）
         messages: [
           {
             role: "system",
@@ -49,7 +55,7 @@ export async function generateArtifact(body: ChatRequest): Promise<Artifact | nu
       })
     });
 
-    if (!response.ok) return null;
+    if (!response.ok) return { artifact: null, usage: null };
 
     const data = (await response.json()) as {
       choices?: Array<{
@@ -58,30 +64,41 @@ export async function generateArtifact(body: ChatRequest): Promise<Artifact | nu
           tool_calls?: Array<{ function?: { name?: string; arguments?: string } }>;
         };
       }>;
+      usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
     };
 
+    const usage = toUsage(data.usage);
     const message = data.choices?.[0]?.message;
-    if (!message) return null;
+    if (!message) return { artifact: null, usage };
 
     const content = message.content ?? "";
     const toolCall = message.tool_calls?.[0];
 
-    // 按路由模式分派工具调用结果（和 streamDeepSeek 一致）
+    let artifact: Artifact | null = null;
     if (useModelRouting) {
       if (toolCall?.function?.name) {
-        const artifact = parseArtifactToolArgs(toolCall.function.name, toolCall.function.arguments ?? "");
-        if (artifact) return artifact;
+        artifact = parseArtifactToolArgs(toolCall.function.name, toolCall.function.arguments ?? "");
       }
     } else {
-      const toolArtifact = toolCall?.function?.arguments
-        ? parseSaveArtifactArgs(toolCall.function.arguments)
-        : null;
-      if (toolArtifact) return toolArtifact;
+      artifact = toolCall?.function?.arguments ? parseSaveArtifactArgs(toolCall.function.arguments) : null;
     }
 
     // 兜底：模型没走工具，从文本提取 JSON
-    return parseModelArtifact(content);
+    if (!artifact) {
+      artifact = parseModelArtifact(content);
+    }
+
+    return { artifact, usage };
   } catch {
-    return null;
+    return { artifact: null, usage: null };
   }
+}
+
+function toUsage(usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }): TokenUsage | null {
+  if (!usage) return null;
+  return {
+    promptTokens: usage.prompt_tokens ?? 0,
+    completionTokens: usage.completion_tokens ?? 0,
+    totalTokens: usage.total_tokens ?? 0
+  };
 }

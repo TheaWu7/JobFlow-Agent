@@ -8,3 +8,9 @@ export interface ChatRequest {
   transcript: string;
   demoMode: boolean;
 }
+
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}

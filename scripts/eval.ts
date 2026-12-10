@@ -1,7 +1,8 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateArtifact } from "@/lib/generate";
-import { judgeArtifact } from "@/lib/judge";
+import { judgeArtifact, type JudgeResult } from "@/lib/judge";
+import { validateArtifact } from "@/lib/validate";
 import type { ChatRequest } from "@/lib/types";
 import { SAMPLES } from "./samples";
 
@@ -14,7 +15,12 @@ interface Row {
   dimensions: string[];
   genMs: number | null;
   judgeMs: number | null;
-  artifactFile: string | null; // 相对 docs/ 的路径，如 eval-artifacts/xxx.json
+  genPromptTokens: number | null;
+  genCompletionTokens: number | null;
+  judgePromptTokens: number | null;
+  judgeCompletionTokens: number | null;
+  judgeResult: JudgeResult | null;
+  artifactFile: string | null;
   error?: string;
 }
 
@@ -34,24 +40,51 @@ async function main() {
       demoMode: false
     };
 
+    // ① 生成
     const genStart = Date.now();
-    const artifact = await generateArtifact(request);
+    const { artifact, usage: genUsage } = await generateArtifact(request);
     const genMs = Date.now() - genStart;
     if (!artifact) {
-      rows.push({ name: sample.name, task: sample.task, overall: null, dimensions: [], genMs, judgeMs: null, artifactFile: null, error: "生成失败" });
+      rows.push({
+        name: sample.name, task: sample.task, overall: null, dimensions: [],
+        genMs, judgeMs: null,
+        genPromptTokens: genUsage?.promptTokens ?? null, genCompletionTokens: genUsage?.completionTokens ?? null,
+        judgePromptTokens: null, judgeCompletionTokens: null,
+        judgeResult: null, artifactFile: null, error: "生成失败"
+      });
       continue;
     }
 
-    // 每个 artifact 单独存一个 json 文件（命令行不打印，太长看不清）
+    // ② 每个 artifact 单独存一个 json 文件
     const fileName = `${stamp}-${sample.name}.json`;
     const artifactFile = `eval-artifacts/${fileName}`;
     writeFileSync(join(ARTIFACT_DIR, fileName), JSON.stringify(artifact, null, 2));
 
+    // ③ 规则层：零成本拦截格式/硬逻辑错误，不合格不进 judge（省成本）
+    const invalid = validateArtifact(artifact);
+    if (invalid) {
+      rows.push({
+        name: sample.name, task: artifact.type, overall: null, dimensions: [],
+        genMs, judgeMs: null,
+        genPromptTokens: genUsage?.promptTokens ?? null, genCompletionTokens: genUsage?.completionTokens ?? null,
+        judgePromptTokens: null, judgeCompletionTokens: null,
+        judgeResult: null, artifactFile, error: `结构不通过：${invalid}`
+      });
+      continue;
+    }
+
+    // ④ 打分（带原始输入，让 judge 对照材料评）
     const judgeStart = Date.now();
-    const score = await judgeArtifact(artifact.type, artifact);
+    const { result: score, usage: judgeUsage } = await judgeArtifact(artifact.type, artifact, sample.context);
     const judgeMs = Date.now() - judgeStart;
+    const tokens = {
+      genPromptTokens: genUsage?.promptTokens ?? null,
+      genCompletionTokens: genUsage?.completionTokens ?? null,
+      judgePromptTokens: judgeUsage?.promptTokens ?? null,
+      judgeCompletionTokens: judgeUsage?.completionTokens ?? null
+    };
     if (!score) {
-      rows.push({ name: sample.name, task: artifact.type, overall: null, dimensions: [], genMs, judgeMs, artifactFile, error: "打分失败" });
+      rows.push({ name: sample.name, task: artifact.type, overall: null, dimensions: [], genMs, judgeMs, ...tokens, judgeResult: null, artifactFile, error: "打分失败" });
       continue;
     }
 
@@ -62,6 +95,8 @@ async function main() {
       dimensions: score.dimensions.map((d) => `${d.name}:${d.score}`),
       genMs,
       judgeMs,
+      ...tokens,
+      judgeResult: score,
       artifactFile
     });
   }
@@ -79,12 +114,20 @@ async function main() {
 function printReport(rows: Row[], avg: number | null, totalMs: number) {
   console.log("\n===== 评测报告 =====\n");
   for (const row of rows) {
-    const timing = `生成 ${fmtMs(row.genMs)} / 打分 ${fmtMs(row.judgeMs)}`;
+    const timing = `生成 ${fmtMs(row.genMs)}(${fmtIo(row.genPromptTokens, row.genCompletionTokens)}) · 打分 ${fmtMs(row.judgeMs)}(${fmtIo(row.judgePromptTokens, row.judgeCompletionTokens)})`;
     if (row.error) {
       console.log(`❌ [${row.name}] ${row.error}（${timing}）`);
     } else {
       console.log(`[${row.name}] (${row.task}) overall=${row.overall}  ${timing}`);
       console.log(`    ${row.dimensions.join("  ")}`);
+      // judge 的评语：为什么打这个分
+      if (row.judgeResult) {
+        for (const d of row.judgeResult.dimensions) {
+          console.log(`      · ${d.name}(${d.score})：${d.comment}`);
+        }
+        if (row.judgeResult.strengths.length) console.log(`      优点：${row.judgeResult.strengths.join("；")}`);
+        if (row.judgeResult.weaknesses.length) console.log(`      缺点：${row.judgeResult.weaknesses.join("；")}`);
+      }
     }
   }
   if (avg !== null) {
@@ -104,13 +147,15 @@ function appendReport(rows: Row[], avg: number | null, totalMs: number) {
   const lines: string[] = [];
   lines.push(`\n## ${now()}`);
   lines.push("");
-  lines.push("| 样例 | 任务 | overall | 生成耗时 | 打分耗时 | 维度 | 结果 |");
-  lines.push("|---|---|---|---|---|---|---|");
+  lines.push("| 样例 | 任务 | overall | 生成耗时 | 打分耗时 | 生成 token(入/出) | 打分 token(入/出) | 维度 | 结果 |");
+  lines.push("|---|---|---|---|---|---|---|---|---|");
   for (const row of rows) {
     const overall = row.error ? `❌ ${row.error}` : String(row.overall);
     const dims = row.error ? "-" : row.dimensions.join("；");
     const link = row.artifactFile ? `[查看](${row.artifactFile})` : "-";
-    lines.push(`| ${row.name} | ${row.task} | ${overall} | ${fmtMs(row.genMs)} | ${fmtMs(row.judgeMs)} | ${dims} | ${link} |`);
+    const genTokens = fmtIo(row.genPromptTokens, row.genCompletionTokens);
+    const judgeTokens = fmtIo(row.judgePromptTokens, row.judgeCompletionTokens);
+    lines.push(`| ${row.name} | ${row.task} | ${overall} | ${fmtMs(row.genMs)} | ${fmtMs(row.judgeMs)} | ${genTokens} | ${judgeTokens} | ${dims} | ${link} |`);
   }
   if (avg !== null) {
     lines.push("");
@@ -118,6 +163,26 @@ function appendReport(rows: Row[], avg: number | null, totalMs: number) {
   }
   lines.push(`**总耗时：${fmtMs(totalMs)}**`);
   lines.push("");
+
+  // judge 的完整评语放进折叠块
+  const judged = rows.filter((r) => r.judgeResult);
+  if (judged.length) {
+    lines.push("<details>");
+    lines.push("<summary>judge 评语</summary>");
+    lines.push("");
+    for (const row of judged) {
+      lines.push(`**${row.name}**（${row.task}）overall=${row.overall}`);
+      lines.push("");
+      for (const d of row.judgeResult!.dimensions) {
+        lines.push(`- ${d.name}(${d.score})：${d.comment}`);
+      }
+      if (row.judgeResult!.strengths.length) lines.push(`- 优点：${row.judgeResult!.strengths.join("；")}`);
+      if (row.judgeResult!.weaknesses.length) lines.push(`- 缺点：${row.judgeResult!.weaknesses.join("；")}`);
+      lines.push("");
+    }
+    lines.push("</details>");
+    lines.push("");
+  }
 
   const reportPath = join(process.cwd(), "docs", "eval-reports.md");
   appendFileSync(reportPath, lines.join("\n"));
@@ -128,6 +193,16 @@ function fmtMs(ms: number | null) {
   if (ms === null) return "-";
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function fmtTokens(n: number | null) {
+  if (n === null) return "-";
+  if (n < 1000) return String(n);
+  return `${(n / 1000).toFixed(1)}k`;
+}
+
+function fmtIo(prompt: number | null, completion: number | null) {
+  return `入${fmtTokens(prompt)}/出${fmtTokens(completion)}`;
 }
 
 function now() {
