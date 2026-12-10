@@ -1,5 +1,6 @@
 import type { Artifact, TaskType } from "@/types/agent";
 import { safeJsonParse } from "@/lib/utils";
+import { ArtifactSchema } from "@/lib/schemas";
 
 export const SAVE_ARTIFACT_TOOL_NAME = "save_artifact";
 
@@ -34,16 +35,8 @@ export function buildSaveArtifactTool(task: TaskType): ToolDefinition | null {
  * 解析模型 tool_call 返回的 arguments 字符串，校验 type 后返回 Artifact。
  */
 export function parseSaveArtifactArgs(raw: string): Artifact | null {
-  const parsed = safeJsonParse<Artifact>(raw);
-  if (
-    parsed &&
-    (parsed.type === "resume" ||
-      parsed.type === "interview" ||
-      parsed.type === "review")
-  ) {
-    return parsed;
-  }
-  return null;
+  const result = ArtifactSchema.safeParse(safeJsonParse<unknown>(raw));
+  return result.success ? result.data : null;
 }
 
 export const ARTIFACT_TOOL_NAMES: Record<string, TaskType | undefined> = {
@@ -94,9 +87,9 @@ export function buildArtifactTools(): ToolDefinition[] {
 export function parseArtifactToolArgs(name: string, raw: string): Artifact | null {
   const task = ARTIFACT_TOOL_NAMES[name];
   if (!task) return null;
-  const parsed = safeJsonParse<Artifact>(raw);
-  if (parsed && parsed.type === task) return parsed;
-  return null;
+  const result = ArtifactSchema.safeParse(safeJsonParse<unknown>(raw));
+  if (!result.success || result.data.type !== task) return null;
+  return result.data;
 }
 
 const stringArray = { type: "array", items: { type: "string" } } as const;
@@ -222,13 +215,11 @@ const ARTIFACT_SCHEMAS: Record<string, Record<string, unknown>> = {
 
 // 兜底解析：模型没走工具、直接输出 fenced JSON 时，从文本里提取 artifact
 export function parseModelArtifact(raw: string): Artifact | null {
-  const parsed = safeJsonParse<{ artifact?: Artifact }>(raw);
-  if (parsed?.artifact?.type) {
-    return parsed.artifact;
+  const wrapped = safeJsonParse<{ artifact?: unknown }>(raw);
+  if (wrapped?.artifact) {
+    const r = ArtifactSchema.safeParse(wrapped.artifact);
+    if (r.success) return r.data;
   }
-  const direct = safeJsonParse<Artifact>(raw);
-  if (direct?.type) {
-    return direct;
-  }
-  return null;
+  const direct = ArtifactSchema.safeParse(safeJsonParse<unknown>(raw));
+  return direct.success ? direct.data : null;
 }

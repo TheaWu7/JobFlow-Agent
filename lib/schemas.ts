@@ -27,7 +27,7 @@ const ResumeArtifactSchema = z.object({
     mustHave: z.array(z.string()),
     niceToHave: z.array(z.string()),
   }),
-  matchScore: z.number().min(0).max(100),
+  matchScore: z.coerce.number().min(0).max(100),
   strengths: z.array(z.string()),
   gaps: z.array(z.string()),
   optimizations: z.array(
@@ -60,11 +60,11 @@ const InterviewArtifactSchema = z.object({
 const ReviewArtifactSchema = z.object({
   type: z.literal("review"),
   title: z.string(),
-  overallScore: z.number().min(0).max(100),
+  overallScore: z.coerce.number().min(0).max(100),
   dimensionScores: z.array(
     z.object({
       name: z.string(),
-      score: z.number().min(0).max(100),
+      score: z.coerce.number().min(0).max(100),
       evidence: z.string(),
     }),
   ),
