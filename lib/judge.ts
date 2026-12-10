@@ -1,16 +1,10 @@
 import type { Artifact, TaskType, WorkspaceContext } from "@/types/agent";
 import type { TokenUsage } from "@/lib/types";
 import { safeJsonParse } from "@/lib/utils";
+import { JudgeResultSchema, type JudgeResult } from "@/lib/schemas";
 
 // LLM-as-judge：用一个独立调用、低温度的模型，按固定 rubric 给结果打分。
 // 评判与生成分离——judge 不走生成时的路由/tools，只读【原始输入 + 输出结果】独立打分。
-
-export interface JudgeResult {
-  overall: number; // 总分 1-5
-  dimensions: { name: string; score: number; comment: string }[]; // 各维度，score 1-5
-  strengths: string[]; // 结果哪里好
-  weaknesses: string[]; // 结果哪里不好
-}
 
 export interface JudgeOutput {
   result: JudgeResult | null;
@@ -94,20 +88,13 @@ export async function judgeArtifact(
     );
     if (typeof content !== "string") return { result: null, usage };
 
-    const parsed = safeJsonParse<JudgeResult>(content);
-    if (!parsed || typeof parsed.overall !== "number" || !Array.isArray(parsed.dimensions)) {
+    const parsed = safeJsonParse<unknown>(content);
+    const parsedResult = JudgeResultSchema.safeParse(parsed);
+    if (!parsedResult.success) {
       return { result: null, usage };
     }
 
-    return {
-      result: {
-        overall: parsed.overall,
-        dimensions: parsed.dimensions,
-        strengths: Array.isArray(parsed.strengths) ? parsed.strengths : [],
-        weaknesses: Array.isArray(parsed.weaknesses) ? parsed.weaknesses : []
-      },
-      usage
-    };
+    return { result: parsedResult.data, usage };
   } catch {
     return { result: null, usage: null };
   }

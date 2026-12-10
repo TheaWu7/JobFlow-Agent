@@ -1,7 +1,8 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateArtifact } from "@/lib/generate";
-import { judgeArtifact, type JudgeResult } from "@/lib/judge";
+import { judgeArtifact } from "@/lib/judge";
+import type { JudgeResult } from "@/lib/schemas";
 import { validateArtifact } from "@/lib/validate";
 import type { ChatRequest } from "@/lib/types";
 import { SAMPLES } from "./samples";

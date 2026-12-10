@@ -88,6 +88,13 @@ export async function generateArtifact(body: ChatRequest): Promise<GenerateOutpu
       artifact = parseModelArtifact(content);
     }
 
+    // 临时调试：看解析失败时模型输出了什么
+    if (!artifact) {
+      console.log("[gen debug] 解析失败 | 工具:", toolCall?.function?.name, "| args 长度:", toolCall?.function?.arguments?.length, "| content 长度:", content.length);
+      console.log("[gen debug] content 头:", JSON.stringify(content.slice(0, 300)));
+      console.log("[gen debug] args 头:", JSON.stringify(toolCall?.function?.arguments?.slice(0, 300)));
+    }
+
     return { artifact, usage };
   } catch {
     return { artifact: null, usage: null };
