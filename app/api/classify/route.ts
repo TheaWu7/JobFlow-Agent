@@ -82,7 +82,7 @@ async function classifyWithLLM(pieces: string[]): Promise<ClassifyResult[]> {
     body: JSON.stringify({
       model,
       temperature: 0,
-      effort: "low",
+      thinking: { type: "disabled" }, // 关闭思考模式
       max_tokens: 8192,
       messages: [
         { role: "system", content: CLASSIFY_PROMPT },

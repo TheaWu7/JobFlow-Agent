@@ -124,6 +124,7 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
       model,
       stream: true,
       temperature: 0.35,
+      thinking: { type: "disabled" }, // 关闭思考模式
       messages: [
         {
           role: "system",
