@@ -111,3 +111,29 @@ export function clearHistory() {
   window.localStorage.removeItem(HISTORY_KEY);
   window.dispatchEvent(new Event("interviewflow-history-updated"));
 }
+
+// 删除单条记录：同步删 Supabase（已配置且已登录时）+ 本地 localStorage。
+export async function deleteHistoryRecord(id: string): Promise<void> {
+  // 先删本地缓存（无论云端是否可删，本地都要移除）
+  writeLocalHistory(loadLocalHistory().filter((r) => r.id !== id));
+
+  // 云端删除：未配置/未登录/出错时静默跳过（和读路径的兜底一致）
+  if (!isSupabaseConfigured()) {
+    window.dispatchEvent(new Event("interviewflow-history-updated"));
+    return;
+  }
+  try {
+    const supabase = createClient();
+    const {
+      data: { session }
+    } = await supabase.auth.getSession();
+    if (!session?.user) {
+      window.dispatchEvent(new Event("interviewflow-history-updated"));
+      return;
+    }
+    await supabase.from("artifacts").delete().eq("id", id);
+  } catch {
+    // 云端删除失败不影响本地结果
+  }
+  window.dispatchEvent(new Event("interviewflow-history-updated"));
+}

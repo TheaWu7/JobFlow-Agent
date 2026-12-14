@@ -59,3 +59,31 @@ export async function loadFeedback(
     return null;
   }
 }
+
+// 批量读回多条结果的反馈（history 页一次查全部，避免逐条 N 次请求）。
+// 返回 artifactId → rating 的映射，没有反馈的记录不出现。
+export async function loadFeedbacks(
+  artifactIds: string[]
+): Promise<Record<string, "good" | "bad">> {
+  if (!isSupabaseConfigured() || artifactIds.length === 0) return {};
+  try {
+    const supabase = createClient();
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return {};
+
+    const { data, error } = await supabase
+      .from("feedback")
+      .select("artifact_id, rating")
+      .eq("user_id", user.id)
+      .in("artifact_id", artifactIds);
+
+    if (error || !data) return {};
+    return Object.fromEntries(
+      data.map((row) => [row.artifact_id as string, row.rating as "good" | "bad"])
+    );
+  } catch {
+    return {};
+  }
+}

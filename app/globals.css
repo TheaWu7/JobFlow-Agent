@@ -9,6 +9,8 @@
   --color-brand: #36bdb0;
   --color-accent: #d95f45;
   --color-note: #f2b84b;
+  --color-good: #16a34a;
+  --color-danger: #dc2626;
 
   /* 棋盘格装饰 */
   --mosaic-dark: rgba(54, 191, 177, 0.44);
@@ -59,6 +61,8 @@
   --color-line: #30363d;
   --color-panel: #21262d;
   --color-surface: #161b22;
+  --color-good: #4ade80;
+  --color-danger: #f87171;
 
   /* 半透明表面（深色版） */
   --color-surface-15: rgba(255, 255, 255, 0.10);

@@ -113,6 +113,11 @@
   gap: var(--space-3);
 }
 
+.cardMain {
+  min-width: 0;
+  flex: 1;
+}
+
 .cardTitle {
   font-size: 1rem;
   font-weight: 600;
@@ -124,10 +129,82 @@
   color: var(--color-muted);
 }
 
+.cardMeta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
 .cardTime {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   font-size: 0.75rem;
   color: var(--color-muted);
+}
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.feedbackButton {
+  display: flex;
+  height: 1.75rem;
+  width: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.feedbackButton:hover {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.feedbackIcon {
+  display: flex;
+  height: 1.75rem;
+  width: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+}
+
+.feedbackActiveGood {
+  color: var(--color-good);
+  border-color: var(--color-good);
+  background: color-mix(in srgb, var(--color-good) 12%, transparent);
+}
+
+.feedbackActiveBad {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+}
+
+.deleteButton {
+  display: flex;
+  height: 1.75rem;
+  width: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.deleteButton:hover {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
 }
