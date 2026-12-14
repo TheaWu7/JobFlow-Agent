@@ -1,5 +1,6 @@
 .root {
   font-size: 0.875rem;
+  line-height: 1.7;
   word-break: break-word;
 }
 
@@ -33,7 +34,11 @@
 }
 
 .root li {
-  margin-bottom: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.root li:last-child {
+  margin-bottom: 0;
 }
 
 .root code {

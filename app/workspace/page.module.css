@@ -183,7 +183,7 @@
 }
 
 .messageText {
-  white-space: pre-wrap;
+  min-width: 0;
 }
 
 .attachmentList {
