@@ -1,7 +1,8 @@
 import type { Artifact } from "@/types/agent";
 import { safeJsonParse } from "@/lib/utils";
 import { buildRoutingSystemPrompt, buildSystemPrompt, buildUserPrompt } from "@/lib/prompts";
-import { buildArtifactTools, buildSaveArtifactTool, parseArtifactToolArgs, parseModelArtifact, parseSaveArtifactArgs } from "@/lib/agentTools";
+import { buildArtifactTools, buildSaveArtifactTool, parseArtifactToolArgs, parseModelArtifact, parseSaveArtifactArgs, type ToolDefinition } from "@/lib/agentTools";
+import { validateArtifact } from "@/lib/validate";
 import { demoMessage, demoArtifact } from "@/lib/demoData";
 import type { ChatRequest } from "@/lib/types";
 import { guardApi } from "@/lib/apiGuard";
@@ -91,6 +92,9 @@ export async function POST(request: Request) {
   return new Response(stream, { headers: sseHeaders });
 }
 
+// 输出不合规时最多重试 2 次（即共 3 次生成）
+const MAX_ATTEMPTS = 3;
+
 async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => void) {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   const baseUrl = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com";
@@ -109,11 +113,95 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
         return tool ? [tool] : [];
       })();
 
-  send({
-    type: "trace",
-    label: useModelRouting ? "连接 DeepSeek，模型路由选择工具" : "连接 DeepSeek，使用结构化输出生成"
-  });
+  const messages: Array<{ role: "system" | "user"; content: string }> = [
+    {
+      role: "system",
+      content: useModelRouting ? buildRoutingSystemPrompt() : buildSystemPrompt(body.task)
+    },
+    { role: "user", content: buildUserPrompt(body) }
+  ];
 
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    if (attempt === 0) {
+      send({
+        type: "trace",
+        label: useModelRouting ? "连接 DeepSeek，模型路由选择工具" : "连接 DeepSeek，使用结构化输出生成"
+      });
+    } else {
+      send({ type: "trace", label: `上次输出不合规，第 ${attempt} 次重试` });
+    }
+
+    // 重试时微微调高温度，避免模型原样输出同样的错误
+    const temperature = attempt === 0 ? 0.35 : 0.5;
+    const { accumulated, toolName, toolArgs } = await fetchAndAccumulate(
+      baseUrl,
+      apiKey,
+      model,
+      temperature,
+      tools,
+      messages,
+      send
+    );
+
+    // ① 走工具调用解析
+    let artifact: Artifact | null = null;
+    let successLabel: string | null = null;
+    if (useModelRouting) {
+      if (toolName) {
+        const parsed = parseArtifactToolArgs(toolName, toolArgs);
+        if (parsed) {
+          artifact = parsed;
+          successLabel = `通过 ${toolName} 工具生成结果`;
+        }
+      }
+    } else {
+      const parsed = toolArgs ? parseSaveArtifactArgs(toolArgs) : null;
+      if (parsed) {
+        artifact = parsed;
+        successLabel = "通过 save_artifact 工具生成结果";
+      }
+    }
+
+    // ② 兜底：模型未调用工具或工具解析失败，退回从文本提取 JSON 的老路径
+    if (!artifact) {
+      const parsed = parseModelArtifact(accumulated);
+      if (parsed) {
+        artifact = parsed;
+        successLabel = "工具未调用，回退文本解析";
+      }
+    }
+
+    if (artifact && successLabel) {
+      send({ type: "trace", label: successLabel });
+      send({ type: "artifact", artifact });
+      return;
+    }
+
+    // 解析失败：带上具体错误，追加一条提示再重试
+    if (attempt < MAX_ATTEMPTS - 1) {
+      const raw = toolArgs || accumulated;
+      const parsed = safeJsonParse<unknown>(raw);
+      const detail = parsed == null ? "输出不是合法 JSON" : (validateArtifact(parsed) ?? "结构不符合要求");
+      messages.push({
+        role: "user",
+        content: `你上次的输出不符合要求的 JSON 结构（${detail}）。请严格按 schema 重新输出，确保所有必填字段齐全、类型正确。`
+      });
+    }
+  }
+
+  // 重试耗尽仍未成功：保留聊天文本
+  send({ type: "trace", label: "模型多次未返回标准 JSON，已保留聊天文本" });
+}
+
+async function fetchAndAccumulate(
+  baseUrl: string,
+  apiKey: string,
+  model: string,
+  temperature: number,
+  tools: ToolDefinition[],
+  messages: Array<{ role: "system" | "user"; content: string }>,
+  send: (payload: unknown) => void
+): Promise<{ accumulated: string; toolName: string; toolArgs: string }> {
   const response = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
     headers: {
@@ -123,17 +211,11 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
     body: JSON.stringify({
       model,
       stream: true,
-      temperature: 0.35,
+      temperature,
       thinking: { type: "disabled" }, // 关闭思考模式
-      messages: [
-        {
-          role: "system",
-          content: useModelRouting ? buildRoutingSystemPrompt() : buildSystemPrompt(body.task)
-        },
-        { role: "user", content: buildUserPrompt(body) },
-      ],
-      ...(tools.length ? { tools } : {}),
-    }),
+      messages,
+      ...(tools.length ? { tools } : {})
+    })
   });
 
   if (!response.ok || !response.body) {
@@ -192,33 +274,7 @@ async function streamDeepSeek(body: ChatRequest, send: (payload: unknown) => voi
     }
   }
 
-  // 按路由模式分派工具调用结果
-  if (useModelRouting) {
-    if (toolName) {
-      const artifact = parseArtifactToolArgs(toolName, toolArgs);
-      if (artifact) {
-        send({ type: "trace", label: `通过 ${toolName} 工具生成结果` });
-        send({ type: "artifact", artifact });
-        return;
-      }
-    }
-  } else {
-    const toolArtifact = toolArgs ? parseSaveArtifactArgs(toolArgs) : null;
-    if (toolArtifact) {
-      send({ type: "trace", label: "通过 save_artifact 工具生成结果" });
-      send({ type: "artifact", artifact: toolArtifact });
-      return;
-    }
-  }
-
-  // 兜底：模型未调用工具或工具解析失败，退回从文本提取 JSON 的老路径
-  const parsedArtifact = parseModelArtifact(accumulated);
-  if (parsedArtifact) {
-    send({ type: "trace", label: "工具未调用，回退文本解析" });
-    send({ type: "artifact", artifact: parsedArtifact });
-  } else {
-    send({ type: "trace", label: "模型未返回标准 JSON，已保留聊天文本" });
-  }
+  return { accumulated, toolName, toolArgs };
 }
 
 async function streamDemo(body: ChatRequest, send: (payload: unknown) => void) {
