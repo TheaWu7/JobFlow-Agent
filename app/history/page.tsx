@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Clock, FileClock, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { deleteHistoryRecord, loadHistory, loadLocalHistory, sameHistory } from "@/lib/history";
 import { loadFeedbacks, recordFeedback } from "@/lib/feedback";
+import { applyArtifactToWorkspace } from "@/lib/workspaceState";
 import type { HistoryRecord } from "@/types/agent";
 import styles from "./history.module.css";
 import { JsonBlock } from "@/components/JsonBlock";
@@ -15,6 +17,7 @@ type PendingConfirm =
   | { kind: "feedback"; record: HistoryRecord; rating: "good" | "bad" };
 
 export default function HistoryPage() {
+  const router = useRouter();
   const [records, setRecords] = useState<HistoryRecord[]>([]);
   // artifactId → rating 的反馈映射
   const [feedbacks, setFeedbacks] = useState<Record<string, "good" | "bad">>({});
@@ -60,6 +63,12 @@ export default function HistoryPage() {
   function submitFeedback(record: HistoryRecord, rating: "good" | "bad") {
     setFeedbacks((current) => ({ ...current, [record.id]: rating }));
     void recordFeedback(record.id, rating);
+  }
+
+  function handleApply(record: HistoryRecord) {
+    // 把选中的结构化结果写回 Workspace 草稿，再跳转到 workspace 页做结构化展示
+    applyArtifactToWorkspace(record.artifact, record.id);
+    router.push("/workspace");
   }
 
   // 弹窗确认后的统一处理
@@ -165,7 +174,7 @@ export default function HistoryPage() {
                     </div>
                   </div>
                 </div>
-                <JsonBlock data={record.artifact} />
+                <JsonBlock data={record.artifact} onApply={() => handleApply(record)} />
               </article>
             );
           })}

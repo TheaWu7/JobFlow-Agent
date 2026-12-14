@@ -49,3 +49,18 @@ export function clearWorkspaceDraft() {
   window.localStorage.removeItem(WORKSPACE_KEY);
   window.dispatchEvent(new Event("interviewflow-workspace-updated"));
 }
+
+// 把历史记录里的 Artifact 一键应用回 Workspace：
+// 生成一个"全新"的草稿，清空聊天历史/输入/附件/执行步骤等，只保留要展示的 Artifact，
+// 再派发同步事件让 workspace 页即时刷新（左侧聊天框回到干净状态）。
+export function applyArtifactToWorkspace(artifact: Artifact, artifactRequestId?: string | null) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  saveWorkspaceDraft({
+    ...defaultWorkspaceDraft,
+    artifact,
+    artifactRequestId: artifactRequestId ?? null
+  });
+  window.dispatchEvent(new Event("interviewflow-workspace-updated"));
+}
