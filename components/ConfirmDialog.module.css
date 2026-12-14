@@ -1,0 +1,139 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: rgba(15, 23, 28, 0.5);
+  animation: fadeIn 0.15s ease-out;
+}
+
+.dialog {
+  width: 100%;
+  max-width: 28rem;
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+  padding: var(--space-6);
+  box-shadow: 0 24px 64px rgba(15, 23, 28, 0.3);
+  animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 深色模式下用比页面背景亮一档的 panel 色，让弹窗"浮"出来 */
+[data-theme="dark"] .dialog {
+  background: var(--color-panel);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+
+.body {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.content {
+  min-width: 0;
+  flex: 1;
+}
+
+.title {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--color-ink);
+}
+
+.icon {
+  display: flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+}
+
+.dangerIcon {
+  color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+}
+
+.infoIcon {
+  color: var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 14%, transparent);
+}
+
+.description {
+  margin-top: var(--space-2);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+
+.cancelButton,
+.confirmButton {
+  height: 2.25rem;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease,
+    transform 0.05s ease;
+}
+
+.cancelButton {
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.cancelButton:hover {
+  background: var(--color-panel);
+}
+
+/* 深色下取消按钮底色与弹窗背景区分开 */
+[data-theme="dark"] .cancelButton {
+  background: transparent;
+}
+
+.confirmButton {
+  border: 1px solid transparent;
+  background: var(--color-brand);
+  color: #ffffff;
+}
+
+.confirmButton:hover {
+  background: var(--color-brand-90);
+}
+
+.confirmDanger {
+  background: var(--color-danger);
+}
+
+.confirmDanger:hover {
+  background: color-mix(in srgb, var(--color-danger) 88%, black);
+}
+
+.cancelButton:active,
+.confirmButton:active {
+  transform: translateY(1px);
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.94) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}

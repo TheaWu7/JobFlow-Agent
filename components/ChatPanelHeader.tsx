@@ -9,7 +9,7 @@ export function ChatPanelHeader({ onReset }: { onReset: () => void }) {
       <div className={styles.chatPanelHeaderRow}>
         <div className={styles.chatPanelTitleGroup}>
           <Sparkles className={styles.chatPanelIcon} />
-          <h1 className={styles.chatPanelTitle}>Agent Workspace</h1>
+          <h1 className={styles.chatPanelTitle}>Workspace</h1>
         </div>
         <button
           className={styles.resetButton}
@@ -21,7 +21,7 @@ export function ChatPanelHeader({ onReset }: { onReset: () => void }) {
         </button>
       </div>
       <p className={styles.chatPanelSubtitle}>
-        自然语言是唯一业务入口；Agent 自动识别任务、补齐素材并生成右侧结果。
+        自动识别任务、确认素材完整性并生成右侧结果
       </p>
     </div>
   );

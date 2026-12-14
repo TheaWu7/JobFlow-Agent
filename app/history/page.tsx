@@ -2,16 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { Clock, FileClock, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
-import { clearHistory, deleteHistoryRecord, loadHistory, loadLocalHistory, sameHistory } from "@/lib/history";
+import { deleteHistoryRecord, loadHistory, loadLocalHistory, sameHistory } from "@/lib/history";
 import { loadFeedbacks, recordFeedback } from "@/lib/feedback";
 import type { HistoryRecord } from "@/types/agent";
 import styles from "./history.module.css";
 import { JsonBlock } from "@/components/JsonBlock";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+
+// 待确认的操作：删除某条记录，或对某条记录点赞/踩
+type PendingConfirm =
+  | { kind: "delete"; record: HistoryRecord }
+  | { kind: "feedback"; record: HistoryRecord; rating: "good" | "bad" };
 
 export default function HistoryPage() {
   const [records, setRecords] = useState<HistoryRecord[]>([]);
   // artifactId → rating 的反馈映射
   const [feedbacks, setFeedbacks] = useState<Record<string, "good" | "bad">>({});
+  // 待确认的操作；为 null 时弹窗关闭
+  const [pending, setPending] = useState<PendingConfirm | null>(null);
 
   useEffect(() => {
     // 先用 localStorage 秒开（只在浏览器端，同步、无网络等待）
@@ -49,34 +57,49 @@ export default function HistoryPage() {
     void deleteHistoryRecord(record.id);
   }
 
-  // 点赞/踩：二次确认后落库；已反馈的记录只显示图标，不再可点
-  function handleFeedback(record: HistoryRecord, rating: "good" | "bad") {
-    const label = rating === "good" ? "满意" : "不满意";
-    if (!window.confirm(`确认对这条记录反馈「${label}」吗？`)) return;
+  function submitFeedback(record: HistoryRecord, rating: "good" | "bad") {
     setFeedbacks((current) => ({ ...current, [record.id]: rating }));
     void recordFeedback(record.id, rating);
   }
+
+  // 弹窗确认后的统一处理
+  function handleConfirm() {
+    if (!pending) return;
+    if (pending.kind === "delete") {
+      handleDelete(pending.record);
+    } else {
+      submitFeedback(pending.record, pending.rating);
+    }
+    setPending(null);
+  }
+
+  // 弹窗文案
+  const confirmText =
+    pending?.kind === "delete"
+      ? {
+          title: "删除记录",
+          description: `「${pending.record.title}」删除后无法恢复，确定删除吗？`,
+          confirmText: "删除",
+          danger: true
+        }
+      : {
+          title: "确认反馈",
+          description: `确定对「${pending?.record.title}」标记为${
+            pending?.rating === "good" ? "满意" : "不满意"
+          }吗？`,
+          confirmText: "确定",
+          danger: false
+        };
 
   return (
     <main className={styles.page}>
       <div className={styles.pageInner}>
         <div className={styles.header}>
-        <div>
-          <h1 className={styles.title}>History</h1>
-          <p className={styles.subtitle}>最近的 JD 解析、简历优化和面试复盘记录。</p>
+          <div>
+            <h1 className={styles.title}>History</h1>
+            <p className={styles.subtitle}>最近的简历优化、面试准备和面试复盘记录</p>
+          </div>
         </div>
-        <button
-          className={styles.clearButton}
-          type="button"
-          onClick={() => {
-            clearHistory();
-            setRecords([]);
-          }}
-        >
-          <Trash2 size={16} />
-          清空
-        </button>
-      </div>
 
       {records.length === 0 ? (
         <section className={styles.emptyState}>
@@ -112,19 +135,19 @@ export default function HistoryPage() {
                         <>
                           <button
                             type="button"
-                            className={styles.feedbackButton}
+                            className={`${styles.feedbackButton} ${styles.feedbackGood}`}
                             aria-label="满意"
                             title="满意"
-                            onClick={() => handleFeedback(record, "good")}
+                            onClick={() => setPending({ kind: "feedback", record, rating: "good" })}
                           >
                             <ThumbsUp size={15} />
                           </button>
                           <button
                             type="button"
-                            className={styles.feedbackButton}
+                            className={`${styles.feedbackButton} ${styles.feedbackBad}`}
                             aria-label="不满意"
                             title="不满意"
-                            onClick={() => handleFeedback(record, "bad")}
+                            onClick={() => setPending({ kind: "feedback", record, rating: "bad" })}
                           >
                             <ThumbsDown size={15} />
                           </button>
@@ -135,11 +158,7 @@ export default function HistoryPage() {
                         className={styles.deleteButton}
                         aria-label="删除记录"
                         title="删除记录"
-                        onClick={() => {
-                          if (window.confirm(`确定删除这条记录「${record.title}」吗？`)) {
-                            handleDelete(record);
-                          }
-                        }}
+                        onClick={() => setPending({ kind: "delete", record })}
                       >
                         <Trash2 size={15} />
                       </button>
@@ -153,6 +172,16 @@ export default function HistoryPage() {
         </div>
       )}
       </div>
+
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending ? confirmText.title : ""}
+        description={pending ? confirmText.description : undefined}
+        confirmText={pending ? confirmText.confirmText : "确认"}
+        danger={pending ? confirmText.danger : false}
+        onConfirm={handleConfirm}
+        onCancel={() => setPending(null)}
+      />
     </main>
   );
 }

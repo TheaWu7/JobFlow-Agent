@@ -107,11 +107,6 @@ export function saveArtifactToHistory(
   window.dispatchEvent(new Event("interviewflow-history-updated"));
 }
 
-export function clearHistory() {
-  window.localStorage.removeItem(HISTORY_KEY);
-  window.dispatchEvent(new Event("interviewflow-history-updated"));
-}
-
 // 删除单条记录：同步删 Supabase（已配置且已登录时）+ 本地 localStorage。
 export async function deleteHistoryRecord(id: string): Promise<void> {
   // 先删本地缓存（无论云端是否可删，本地都要移除）
