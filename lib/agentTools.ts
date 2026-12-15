@@ -92,7 +92,10 @@ export function parseArtifactToolArgs(name: string, raw: string): Artifact | nul
   return result.data;
 }
 
-const stringArray = { type: "array", items: { type: "string" } } as const;
+// 字符串数组 schema 工厂：通过 description 用自然语言约束条数
+// （DeepSeek strict 模式不支持 minItems/maxItems，只能用 description 提示数量）。
+const stringArray = (description: string) =>
+  ({ type: "array", description, items: { type: "string" } }) as const;
 
 const ARTIFACT_SCHEMAS: Record<string, Record<string, unknown>> = {
   resume: {
@@ -112,16 +115,17 @@ const ARTIFACT_SCHEMAS: Record<string, Record<string, unknown>> = {
       },
       matchScore: { type: "number", description: "匹配度，百分制 0-100" },
       strengths: stringArray,
-      gaps: stringArray,
+      gaps: stringArray("待补短板，最多 5 条，宁缺毋滥，只保留最关键、最核心的短板"),
       optimizations: {
         type: "array",
+        description: "简历修改建议，只保留能直接提升 JD 匹配度、有必要改的内容，最多 6 条；没有强必要性的内容不要输出",
         items: {
           type: "object",
           properties: {
             section: { type: "string" },
             before: { type: "string" },
             after: { type: "string" },
-            reason: { type: "string" }
+            reason: { type: "string", description: "一句话说明修改理由，句式自然多样，不要套统一模板" }
           },
           required: ["section", "before", "after", "reason"]
         }
@@ -152,13 +156,14 @@ const ARTIFACT_SCHEMAS: Record<string, Record<string, unknown>> = {
       },
       questions: {
         type: "array",
+        description: "面试题目，6 到 8 道，不要超过 8 道",
         items: {
           type: "object",
           properties: {
             id: { type: "string" },
-            question: { type: "string" },
-            focus: { type: "string" },
-            answer: { type: "string" }
+            question: { type: "string", description: "题目本身，一句话，直接提问即可，不要带“JD 提到”“JD 要求”之类的前缀" },
+            focus: { type: "string", description: "考察点，一句话概括，控制在 50 字以内" },
+            answer: { type: "string", description: "推荐答案，精简干练，切中要害，控制在 300 字以内，只保留最关键的参考话术" }
           },
           required: ["id", "question", "focus", "answer"]
         }
@@ -174,6 +179,7 @@ const ARTIFACT_SCHEMAS: Record<string, Record<string, unknown>> = {
       overallScore: { type: "number", description: "综合评分，百分制 0-100" },
       dimensionScores: {
         type: "array",
+        description: "维度评分，最多 5 个维度，相似类型合并评分",
         items: {
           type: "object",
           properties: {
@@ -185,9 +191,10 @@ const ARTIFACT_SCHEMAS: Record<string, Record<string, unknown>> = {
         }
       },
       weaknessTags: stringArray,
-      improvements: stringArray,
+      improvements: stringArray("改进建议，最多 6 条"),
       questions: {
         type: "array",
+        description: "只挑回答偏差最明显的几道题做复盘分析，最多 8 道",
         items: {
           type: "object",
           properties: {
