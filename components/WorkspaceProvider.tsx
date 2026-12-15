@@ -16,7 +16,7 @@ import {
   taskLabel
 } from "@/lib/agent";
 import { readFiles } from "@/lib/fileReader";
-import { saveArtifactToHistory } from "@/lib/history";
+import { saveArtifactToHistory, renameHistoryRecord } from "@/lib/history";
 import { historySummary } from "@/lib/historySummary";
 import { loadSettings } from "@/lib/settings";
 import { logger } from "@/lib/logger";
@@ -61,6 +61,7 @@ interface WorkspaceApi {
   handleSubmit: (event: FormEvent) => void;
   selectTask: (task: TaskType) => void;
   handleReset: () => void;
+  renameArtifact: (title: string) => void;
 }
 
 const WorkspaceStoreContext = createContext<WorkspaceApi | null>(null);
@@ -335,6 +336,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     clearWorkspaceDraft();
   }
 
+  // 重命名当前 artifact 标题：更新本地 state（草稿由 useEffect 自动持久化），并同步历史记录的 title 列。
+  function renameArtifact(title: string) {
+    const next = title.trim();
+    if (!next || !artifact) return;
+    setArtifact({ ...artifact, title: next });
+    if (artifactRequestId) {
+      void renameHistoryRecord(artifactRequestId, next);
+    }
+  }
+
   async function runAgent(
     task: TaskType,
     userInput: string,
@@ -469,6 +480,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     handleSubmit,
     selectTask,
     handleReset,
+    renameArtifact,
   };
 
   return <WorkspaceStoreContext.Provider value={api}>{children}</WorkspaceStoreContext.Provider>;
