@@ -5,10 +5,16 @@ import type { ResumeArtifact } from "@/types/agent";
 import { PanelTitle, ScoreCard, TagGroup, TwoColumn, TextBlock } from "./shared";
 import styles from "../ArtifactPanel.module.css";
 
-export function ResumeArtifactView({ artifact }: { artifact: ResumeArtifact }) {
+export function ResumeArtifactView({
+  artifact,
+  onRename,
+}: {
+  artifact: ResumeArtifact;
+  onRename?: (next: string) => void;
+}) {
   return (
     <section className={styles.section}>
-      <PanelTitle icon={<FileText size={20} />} title={artifact.title} />
+      <PanelTitle icon={<FileText size={20} />} title={artifact.title} onRename={onRename} />
       <div className={styles.scoreGrid}>
         <ScoreCard label="匹配度" score={artifact.matchScore} />
         <div className={styles.card}>

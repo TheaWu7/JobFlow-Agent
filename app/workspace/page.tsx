@@ -44,6 +44,7 @@ export default function WorkspacePage() {
     handleSubmit,
     selectTask,
     handleReset,
+    renameArtifact,
   } = useWorkspace();
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -174,7 +175,12 @@ export default function WorkspacePage() {
 
       {/* Artifact Aside */}
       <aside className={cn(styles.artifactAside, mobileView === "chat" && styles.artifactAsideHidden)}>
-        <ArtifactPanel artifact={artifact} artifactId={artifactRequestId} onSelectTask={selectTask} />
+        <ArtifactPanel
+          artifact={artifact}
+          artifactId={artifactRequestId}
+          onSelectTask={selectTask}
+          onRenameArtifact={renameArtifact}
+        />
       </aside>
 
       {/* 分屏拖动手柄（仅桌面端显示） */}

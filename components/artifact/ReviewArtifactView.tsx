@@ -14,13 +14,15 @@ function normalizeScore(score: number) {
 export function ReviewArtifactView({
   artifact,
   compact = false,
+  onRename,
 }: {
   artifact: ReviewArtifact;
   compact?: boolean;
+  onRename?: (next: string) => void;
 }) {
   return (
     <section className={styles.section}>
-      {!compact && <PanelTitle icon={<CheckCircle2 size={20} />} title={artifact.title} />}
+      {!compact && <PanelTitle icon={<CheckCircle2 size={20} />} title={artifact.title} onRename={onRename} />}
       <div className={styles.scoreGrid}>
         <ScoreCard label="综合评分" score={normalizeScore(artifact.overallScore)} />
         <div className={styles.card}>

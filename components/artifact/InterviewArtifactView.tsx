@@ -7,7 +7,13 @@ import { PanelTitle } from "./shared";
 import { Markdown } from "../Markdown";
 import styles from "../ArtifactPanel.module.css";
 
-export function InterviewArtifactView({ artifact }: { artifact: InterviewArtifact }) {
+export function InterviewArtifactView({
+  artifact,
+  onRename,
+}: {
+  artifact: InterviewArtifact;
+  onRename?: (next: string) => void;
+}) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   function toggleAnswer(id: string) {
@@ -24,7 +30,7 @@ export function InterviewArtifactView({ artifact }: { artifact: InterviewArtifac
 
   return (
     <section className={styles.section}>
-      <PanelTitle icon={<MessageSquareText size={20} />} title={artifact.title} />
+      <PanelTitle icon={<MessageSquareText size={20} />} title={artifact.title} onRename={onRename} />
 
       {/* JD Analysis Card */}
       <div className={styles.jdAnalysisCard}>

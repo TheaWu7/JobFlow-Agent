@@ -3,13 +3,26 @@
 import type React from "react";
 import { clamp } from "@/lib/utils";
 import { Markdown } from "../Markdown";
+import { EditableTitle } from "../EditableTitle";
 import styles from "../ArtifactPanel.module.css";
 
-export function PanelTitle({ icon, title }: { icon: React.ReactNode; title: string }) {
+export function PanelTitle({
+  icon,
+  title,
+  onRename,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  onRename?: (next: string) => void;
+}) {
   return (
     <div className={styles.sectionTitle}>
       <span className={styles.sectionTitleIcon}>{icon}</span>
-      <h2 className={styles.sectionTitleText}>{title}</h2>
+      {onRename ? (
+        <EditableTitle value={title} onSave={onRename} className={styles.sectionTitleText} />
+      ) : (
+        <h2 className={styles.sectionTitleText}>{title}</h2>
+      )}
     </div>
   );
 }
