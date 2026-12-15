@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, FileClock, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
-import { deleteHistoryRecord, loadHistory, loadLocalHistory, sameHistory } from "@/lib/history";
+import { deleteHistoryRecord, loadHistory, loadLocalHistory, renameHistoryRecord, sameHistory } from "@/lib/history";
 import { loadFeedbacks, recordFeedback } from "@/lib/feedback";
 import { applyArtifactToWorkspace } from "@/lib/workspaceState";
 import type { HistoryRecord } from "@/types/agent";
 import styles from "./history.module.css";
 import { JsonBlock } from "@/components/JsonBlock";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { EditableTitle } from "@/components/EditableTitle";
 
 // 待确认的操作：删除某条记录，或对某条记录点赞/踩
 type PendingConfirm =
@@ -66,9 +67,20 @@ export default function HistoryPage() {
   }
 
   function handleApply(record: HistoryRecord) {
-    // 把选中的结构化结果写回 Workspace 草稿，再跳转到 workspace 页做结构化展示
-    applyArtifactToWorkspace(record.artifact, record.id);
+    // 把选中的结构化结果写回 Workspace 草稿，再跳转到 workspace 页做结构化展示。
+    // 展开覆盖：用最新的 record.title 覆盖 artifact.title，避免应用后 Workspace 显示旧标题。
+    applyArtifactToWorkspace({ ...record.artifact, title: record.title }, record.id);
     router.push("/workspace");
+  }
+
+  // 重命名记录标题：乐观更新本地 state（只改 title 一处，唯一数据源），再落库
+  function handleRename(record: HistoryRecord, title: string) {
+    const next = title.trim();
+    if (!next || next === record.title) return;
+    setRecords((current) =>
+      current.map((r) => (r.id === record.id ? { ...r, title: next } : r))
+    );
+    void renameHistoryRecord(record.id, next);
   }
 
   // 弹窗确认后的统一处理
@@ -124,7 +136,9 @@ export default function HistoryPage() {
               <article key={record.id} className={styles.card}>
                 <div className={styles.cardHeader}>
                   <div className={styles.cardMain}>
-                    <h2 className={styles.cardTitle}>{record.title}</h2>
+                    <h2 className={styles.cardTitle}>
+                      <EditableTitle value={record.title} onSave={(t) => handleRename(record, t)} />
+                    </h2>
                     <p className={styles.cardSummary}>{record.summary}</p>
                   </div>
                   <div className={styles.cardMeta}>
@@ -174,7 +188,10 @@ export default function HistoryPage() {
                     </div>
                   </div>
                 </div>
-                <JsonBlock data={record.artifact} onApply={() => handleApply(record)} />
+                <JsonBlock
+                  data={{ ...record.artifact, title: record.title }}
+                  onApply={() => handleApply(record)}
+                />
               </article>
             );
           })}
