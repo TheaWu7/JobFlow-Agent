@@ -32,6 +32,16 @@ const intentPatterns: Array<{ task: TaskType; tests: RegExp[] }> = [
 ];
 
 export function detectIntents(input: string): TaskType[] {
+  // 面试对话体（含"面试官/候选人"多轮问答）里，正文中顺带提到的
+  // "优化简历""模拟面试"等词是记录内容，而非用户指令——
+  // 此时只保留 review 意图，避免把一段面试记录误判成"简历优化 + 面试准备"。
+  if (looksLikeInterviewTranscript(input)) {
+    const reviewIntent = intentPatterns
+      .find((item) => item.task === "review")!
+      .tests.some((test) => test.test(input));
+    return reviewIntent ? ["review"] : [];
+  }
+
   const found = intentPatterns
     .filter((item) => item.tests.some((test) => test.test(input)))
     .map((item) => item.task);
@@ -155,7 +165,8 @@ export function messagesToTranscript(messages: ChatMessage[]) {
  * 否则会重新引入把"提到 JD/简历"误判成意图的问题。
  */
 function inferTaskFromKeywords(input: string): TaskType {
-  if (/复盘|短板|评分/.test(input)) {
+  // 面试对话体是 review 的强信号，优先级最高（用户直接贴面试稿就能进入复盘）
+  if (/复盘|短板|评分/.test(input) || looksLikeInterviewTranscript(input)) {
     return "review";
   }
   if (/JD|岗位|职位|简历|resume|cv/i.test(input)) {
@@ -221,8 +232,7 @@ export function classifyByRegex(
 
   const isJd = looksLikeJd(trimmed);
   const isResume = looksLikeResume(trimmed);
-  const isInterview =
-    /(面试官|候选人|Q\d*[：:]|A\d*[：:]|问答环节|面试.*问题|面试.*(记录|对话|过程))/i.test(trimmed);
+  const isInterview = looksLikeInterviewTranscript(trimmed);
 
   // 仅命中一种类型 → 高置信度，直接返回
   const matches = [isJd, isResume, isInterview].filter(Boolean);
@@ -237,6 +247,8 @@ export function classifyByRegex(
 }
 
 function looksLikeJd(text: string) {
+  // 面试对话体不是 JD，即使里面提到了技能词
+  if (looksLikeInterviewTranscript(text)) return false;
   if (/(岗位职责|任职要求|职位描述|JD|job description|requirements|responsibilities)/i.test(text)) return true;
   const lines = text.split('\n').filter(Boolean);
   if (lines.length < 3 || lines.length > 60) return false;
@@ -247,11 +259,33 @@ function looksLikeJd(text: string) {
 }
 
 function looksLikeResume(text: string) {
+  // 面试对话体不是简历
+  if (looksLikeInterviewTranscript(text)) return false;
   if (/(教育经历|工作经历|项目经历|专业技能|个人简历|resume|curriculum vitae|experience)/i.test(text)) return true;
   const lines = text.split('\n').filter(Boolean);
   if (lines.length < 5) return false;
   const hasTime = /(20[0-9]{2}[\s.-]*年|[0-9]{4}\s*[-~]\s*[0-9]{4}|至今|present|现在)/i.test(text);
   const hasJobTitle = /(工程师|经理|主管|负责|协调|参与|实习|助理|intern|developer|engineer)/i.test(text);
   return hasTime && hasJobTitle;
+}
+
+/**
+ * 判断文本是否"像一段面试对话记录"（而非一句指令）。
+ * 特征：出现"面试官/候选人"等角色称谓，且存在多轮问答（≥2 个角色发言）。
+ * 用于把记录正文里顺带提到的动作词（优化简历/模拟面试等）与真实用户指令区分开，
+ * 也让"直接粘贴面试稿"能自动路由到面试复盘。
+ */
+function looksLikeInterviewTranscript(text: string): boolean {
+  if (!text) return false;
+  const trimmed = text.trim();
+
+  // 明确标记：面试记录标题/角色称谓/问答格式
+  const explicit =
+    /(面试官|候选人|面试者|Q\d*[：:]|A\d*[：:]|问答环节|面试.*(记录|对话|过程))/i.test(trimmed);
+
+  // 角色发言轮次：至少 2 处"面试官/候选人"式的对白开头
+  const turns = (trimmed.match(/(面试官|发言人|面试者|Q\d*|A\d*)[：:]/gi) || []).length;
+
+  return explicit && turns >= 2;
 }
 
