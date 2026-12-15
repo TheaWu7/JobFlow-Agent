@@ -1,0 +1,73 @@
+.wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  cursor: text;
+  border-radius: 0;
+  transition: background 0.15s;
+  outline: none;
+  word-break: break-word;
+  border-bottom: 1px dashed transparent;
+}
+
+.title:hover {
+  background: var(--color-panel);
+}
+
+/* 编辑态：不要背景色，改用虚线下划线提示可编辑 */
+.title.editing,
+.title.editing:hover,
+.title.editing:focus {
+  background: transparent;
+  border-bottom-color: var(--color-brand);
+}
+
+.pencil {
+  display: none;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--color-muted);
+}
+
+/* hover 到整个标题区域时显示铅笔 icon */
+.wrap:hover .pencil {
+  display: inline-flex;
+}
+
+.confirm,
+.cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-panel);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.confirm {
+  color: var(--color-brand);
+}
+
+.confirm:hover {
+  border-color: var(--color-brand);
+  background: var(--color-brand-10);
+}
+
+.cancel {
+  color: var(--color-muted);
+}
+
+.cancel:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent-10);
+  color: var(--color-accent);
+}
