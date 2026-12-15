@@ -70,7 +70,6 @@ const ReviewArtifactSchema = z.object({
   ),
   weaknessTags: z.array(z.string()),
   improvements: z.array(z.string()),
-  practicePlan: z.array(z.string()),
   questions: z.array(
     z.object({
       question: z.string(),

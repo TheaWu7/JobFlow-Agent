@@ -186,7 +186,6 @@ const ARTIFACT_SCHEMAS: Record<string, Record<string, unknown>> = {
       },
       weaknessTags: stringArray,
       improvements: stringArray,
-      practicePlan: stringArray,
       questions: {
         type: "array",
         items: {
@@ -207,7 +206,6 @@ const ARTIFACT_SCHEMAS: Record<string, Record<string, unknown>> = {
       "dimensionScores",
       "weaknessTags",
       "improvements",
-      "practicePlan",
       "questions"
     ]
   }

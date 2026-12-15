@@ -24,7 +24,7 @@ export function demoArtifact(body: ChatRequest): Artifact {
 const DEMO_MESSAGES: Record<TaskType, string> = {
   resume: "我已完成 JD 与简历的匹配分析，并把可直接替换到简历里的优化句式整理在右侧。",
   interview: "我已分析该 JD 的考察方向，整理了针对性的面试题目和推荐答案，请查看右侧面板。",
-  review: "我已读取最近一轮面试记录，正在输出维度评分、短板标签和练习建议。",
+  review: "我已读取最近一轮面试记录，正在输出维度评分、短板标签和改进建议。",
   clarify: "我还需要补齐关键材料，才能继续生成可靠结果。",
   unknown: "我先理解一下你的需求，然后自动选择最合适的任务来生成结果。",
 };
@@ -124,7 +124,6 @@ const DEMO_REVIEW_ARTIFACT: ReviewArtifact = {
   ],
   weaknessTags: ["异常处理表达不足", "指标量化偏少", "技术取舍可再具体"],
   improvements: ["准备 2 个模型输出失败的降级案例", "把项目收益改写成可量化指标", "每题用背景-动作-结果收束"],
-  practicePlan: ["每天复述项目 3 分钟版本", "针对 SSE、Artifact、workflow 各准备一道追问", "录音检查是否有空泛表达"],
   questions: [
     {
       question: "你为什么选择单入口 Agent，而不是传统多功能页面？",

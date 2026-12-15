@@ -98,7 +98,6 @@ export interface ReviewArtifact {
   }>;
   weaknessTags: string[];
   improvements: string[];
-  practicePlan: string[];
   questions: ReviewQuestion[];
 }
 

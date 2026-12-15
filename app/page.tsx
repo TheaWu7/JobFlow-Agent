@@ -23,7 +23,7 @@ const FEATURES = [
   {
     icon: ClipboardList,
     title: "面试复盘",
-    desc: "回放面试记录，输出评分、短板标签与针对性练习计划。",
+    desc: "回放面试记录，输出评分、短板标签与针对性改进建议。",
   },
 ];
 

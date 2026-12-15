@@ -3,7 +3,7 @@
 import { CheckCircle2 } from "lucide-react";
 import type { ReviewArtifact } from "@/types/agent";
 import { clamp } from "@/lib/utils";
-import { PanelTitle, ScoreCard, TwoColumn } from "./shared";
+import { PanelTitle, ScoreCard, ListPanel } from "./shared";
 import { Markdown } from "../Markdown";
 import styles from "../ArtifactPanel.module.css";
 
@@ -79,7 +79,7 @@ export function ReviewArtifactView({
         </div>
       )}
 
-      <TwoColumn titleLeft="改进建议" left={artifact.improvements} titleRight="练习计划" right={artifact.practicePlan} />
+      <ListPanel title="改进建议" items={artifact.improvements} />
     </section>
   );
 }
