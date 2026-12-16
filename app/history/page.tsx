@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, FileClock, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { deleteHistoryRecord, loadHistory, loadLocalHistory, renameHistoryRecord, sameHistory } from "@/lib/history";
@@ -16,6 +16,87 @@ import { EditableTitle } from "@/components/EditableTitle";
 type PendingConfirm =
   | { kind: "delete"; record: HistoryRecord }
   | { kind: "feedback"; record: HistoryRecord; rating: "good" | "bad" };
+
+// 单条历史记录卡片。用 React.memo 包裹：只有当 record 引用或回调引用变化时才重渲染，
+// 避免「改一条记录」时整页所有卡片都跟着重渲染（每条都重跑一次 JSON.stringify）。
+const HistoryCard = memo(function HistoryCard({
+  record,
+  rating,
+  onRename,
+  onApply,
+  onRequestFeedback,
+  onRequestDelete,
+}: {
+  record: HistoryRecord;
+  rating?: "good" | "bad";
+  onRename: (record: HistoryRecord, title: string) => void;
+  onApply: (record: HistoryRecord) => void;
+  onRequestFeedback: (record: HistoryRecord, rating: "good" | "bad") => void;
+  onRequestDelete: (record: HistoryRecord) => void;
+}) {
+  return (
+    <article className={styles.card}>
+      <div className={styles.cardHeader}>
+        <div className={styles.cardMain}>
+          <h2 className={styles.cardTitle}>
+            <EditableTitle value={record.title} onSave={(t) => onRename(record, t)} />
+          </h2>
+          <p className={styles.cardSummary}>{record.summary}</p>
+        </div>
+        <div className={styles.cardMeta}>
+          <span className={styles.cardTime}>
+            <Clock size={14} />
+            {new Date(record.createdAt).toLocaleString("zh-CN")}
+          </span>
+          <div className={styles.cardActions}>
+            {rating ? (
+              <span
+                className={`${styles.feedbackIcon} ${rating === "good" ? styles.feedbackActiveGood : styles.feedbackActiveBad}`}
+                title={rating === "good" ? "满意" : "不满意"}
+              >
+                {rating === "good" ? <ThumbsUp size={15} /> : <ThumbsDown size={15} />}
+              </span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={`${styles.feedbackButton} ${styles.feedbackGood}`}
+                  aria-label="满意"
+                  title="满意"
+                  onClick={() => onRequestFeedback(record, "good")}
+                >
+                  <ThumbsUp size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.feedbackButton} ${styles.feedbackBad}`}
+                  aria-label="不满意"
+                  title="不满意"
+                  onClick={() => onRequestFeedback(record, "bad")}
+                >
+                  <ThumbsDown size={15} />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className={styles.deleteButton}
+              aria-label="删除记录"
+              title="删除记录"
+              onClick={() => onRequestDelete(record)}
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+        </div>
+      </div>
+      <JsonBlock
+        data={{ ...record.artifact, title: record.title }}
+        onApply={() => onApply(record)}
+      />
+    </article>
+  );
+});
 
 export default function HistoryPage() {
   const router = useRouter();
@@ -66,22 +147,32 @@ export default function HistoryPage() {
     void recordFeedback(record.id, rating);
   }
 
-  function handleApply(record: HistoryRecord) {
+  // 发起删除确认弹窗
+  const requestDelete = useCallback((record: HistoryRecord) => {
+    setPending({ kind: "delete", record });
+  }, []);
+
+  // 发起点赞/踩确认弹窗
+  const requestFeedback = useCallback((record: HistoryRecord, rating: "good" | "bad") => {
+    setPending({ kind: "feedback", record, rating });
+  }, []);
+
+  const handleApply = useCallback((record: HistoryRecord) => {
     // 把选中的结构化结果写回 Workspace 草稿，再跳转到 workspace 页做结构化展示。
     // 展开覆盖：用最新的 record.title 覆盖 artifact.title，避免应用后 Workspace 显示旧标题。
     applyArtifactToWorkspace({ ...record.artifact, title: record.title }, record.id);
     router.push("/workspace");
-  }
+  }, [router]);
 
   // 重命名记录标题：乐观更新本地 state（只改 title 一处，唯一数据源），再落库
-  function handleRename(record: HistoryRecord, title: string) {
+  const handleRename = useCallback((record: HistoryRecord, title: string) => {
     const next = title.trim();
     if (!next || next === record.title) return;
     setRecords((current) =>
       current.map((r) => (r.id === record.id ? { ...r, title: next } : r))
     );
     void renameHistoryRecord(record.id, next);
-  }
+  }, []);
 
   // 弹窗确认后的统一处理
   function handleConfirm() {
@@ -130,71 +221,17 @@ export default function HistoryPage() {
         </section>
       ) : (
         <div className={styles.list}>
-          {records.map((record) => {
-            const rating = feedbacks[record.id];
-            return (
-              <article key={record.id} className={styles.card}>
-                <div className={styles.cardHeader}>
-                  <div className={styles.cardMain}>
-                    <h2 className={styles.cardTitle}>
-                      <EditableTitle value={record.title} onSave={(t) => handleRename(record, t)} />
-                    </h2>
-                    <p className={styles.cardSummary}>{record.summary}</p>
-                  </div>
-                  <div className={styles.cardMeta}>
-                    <span className={styles.cardTime}>
-                      <Clock size={14} />
-                      {new Date(record.createdAt).toLocaleString("zh-CN")}
-                    </span>
-                    <div className={styles.cardActions}>
-                      {rating ? (
-                        <span
-                          className={`${styles.feedbackIcon} ${rating === "good" ? styles.feedbackActiveGood : styles.feedbackActiveBad}`}
-                          title={rating === "good" ? "满意" : "不满意"}
-                        >
-                          {rating === "good" ? <ThumbsUp size={15} /> : <ThumbsDown size={15} />}
-                        </span>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            className={`${styles.feedbackButton} ${styles.feedbackGood}`}
-                            aria-label="满意"
-                            title="满意"
-                            onClick={() => setPending({ kind: "feedback", record, rating: "good" })}
-                          >
-                            <ThumbsUp size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className={`${styles.feedbackButton} ${styles.feedbackBad}`}
-                            aria-label="不满意"
-                            title="不满意"
-                            onClick={() => setPending({ kind: "feedback", record, rating: "bad" })}
-                          >
-                            <ThumbsDown size={15} />
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        className={styles.deleteButton}
-                        aria-label="删除记录"
-                        title="删除记录"
-                        onClick={() => setPending({ kind: "delete", record })}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                <JsonBlock
-                  data={{ ...record.artifact, title: record.title }}
-                  onApply={() => handleApply(record)}
-                />
-              </article>
-            );
-          })}
+          {records.map((record) => (
+            <HistoryCard
+              key={record.id}
+              record={record}
+              rating={feedbacks[record.id]}
+              onRename={handleRename}
+              onApply={handleApply}
+              onRequestFeedback={requestFeedback}
+              onRequestDelete={requestDelete}
+            />
+          ))}
         </div>
       )}
       </div>
